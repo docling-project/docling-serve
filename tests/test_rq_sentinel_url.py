@@ -47,3 +47,32 @@ def test_rq_config_passes_sentinel_url_through(monkeypatch):
     config = orchestrator_factory._build_rq_config()
 
     assert config.redis_url == url
+
+
+def test_rq_metrics_collector_builds_sentinel_client(monkeypatch):
+    """The OTEL RQ metrics collector must handle redis+sentinel:// URLs.
+
+    Regression: it used plain Redis.from_url(), which rejects Sentinel
+    schemes and crashed the API at startup.
+    """
+    import redis.sentinel
+
+    from docling_serve.rq_metrics_collector import get_redis_connection
+
+    class FakeSentinelManager:
+        def __init__(self, sentinels, sentinel_kwargs=None, **connection_kwargs):
+            self.sentinels = sentinels
+            self.sentinel_kwargs = sentinel_kwargs
+            self.connection_kwargs = connection_kwargs
+
+        def master_for(self, service_name, **kwargs):
+            del kwargs
+            return f"master-client:{service_name}"
+
+    monkeypatch.setattr(redis.sentinel, "Sentinel", FakeSentinelManager)
+
+    connection = get_redis_connection(
+        "rediss+sentinel://h1:26379/h1?ssl_ca_certs=/ca.pem"
+    )
+
+    assert connection == "master-client:h1"

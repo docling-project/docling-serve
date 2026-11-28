@@ -16,7 +16,8 @@ from opentelemetry.sdk.trace.sampling import Decision, Sampler, SamplingResult
 from opentelemetry.trace import SpanKind, TraceState, get_current_span
 from opentelemetry.util.types import Attributes
 from prometheus_client import REGISTRY, start_http_server
-from redis import Redis
+
+from docling_jobkit.redis_urls import create_sync_client
 
 from docling_serve.ray_metrics_collector import RayCollector
 from docling_serve.rq_metrics_collector import RQCollector
@@ -160,7 +161,8 @@ def setup_otel_instrumentation(
     # Register RQ metrics if Redis URL is provided
     if redis_url and enable_prometheus:
         logger.info(f"Registering RQ metrics collector for Redis at {redis_url}")
-        connection = Redis.from_url(redis_url)
+        # Sentinel-aware client factory (handles redis+sentinel:// URLs).
+        connection = create_sync_client(redis_url)
         REGISTRY.register(RQCollector(connection, queue_names=rq_queue_names or []))
 
     # Register Ray metrics if RedisStateManager is provided
