@@ -336,7 +336,7 @@ The following table describes the options to configure the Docling Serve RQ engi
 
 | ENV | Default | Description |
 |-----|---------|-------------|
-| `DOCLING_SERVE_ENG_RQ_REDIS_URL` | (required) | The connection Redis url, e.g. `redis://localhost:6373/` |
+| `DOCLING_SERVE_ENG_RQ_REDIS_URL` | (required) | The connection Redis url, e.g. `redis://localhost:6373/`. Also accepts Sentinel URLs: `redis+sentinel://[user:pass@]host1:26379,host2:26379/master-name[?params]` (or `rediss+sentinel://...` for TLS towards both the sentinels and the master). For Sentinel URLs the path is the master name, the database is chosen with `?db=N`, URL credentials apply to the master/replica connections (sentinels are unauthenticated unless `sentinel_username`/`sentinel_password` are given), and TLS parameters (`ssl_ca_certs`, `ssl_certfile`, `ssl_keyfile`, `ssl_cert_reqs`, `ssl_check_hostname`) apply to both sides — override them per side with `sentinel_*`-prefixed parameters, or set `sentinel_ssl=false` to keep sentinel connections plain. Must be identical across every API and worker process. |
 | `DOCLING_SERVE_ENG_RQ_QUEUE_NAME` | `convert` | The RQ queue name used by API instances and workers. Set this to route jobs to a non-default queue. Accepts a comma-separated list (e.g. `convert-interactive,convert-background`): API instances enqueue to the first name, while `rq-worker` processes drain the queues in the listed order, so every dequeue prefers the first non-empty queue. |
 | `DOCLING_SERVE_ENG_RQ_RESULTS_PREFIX` | `docling:results` | The prefix used for storing the results in Redis. |
 | `DOCLING_SERVE_ENG_RQ_SUB_CHANNEL` | `docling:updates` | The channel key name used for storing communicating updates between the workers and the orchestrator. |

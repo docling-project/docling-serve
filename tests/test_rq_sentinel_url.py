@@ -1,0 +1,49 @@
+"""Tests for Redis Sentinel URL support in docling-serve settings."""
+
+from docling_serve.settings import AsyncEngine, DoclingServeSettings
+
+
+def test_sentinel_url_passes_settings_validation():
+    settings = DoclingServeSettings(
+        eng_kind=AsyncEngine.RQ,
+        eng_rq_redis_url=(
+            "redis+sentinel://host1:26379,host2:26379,host3:26379/mymaster"
+        ),
+    )
+    assert settings.eng_rq_redis_url.startswith("redis+sentinel://")
+
+
+def test_tls_sentinel_url_passes_settings_validation():
+    settings = DoclingServeSettings(
+        eng_kind=AsyncEngine.RQ,
+        eng_rq_redis_url=(
+            "rediss+sentinel://host1:26379,master?db=0"
+            "&ssl_ca_certs=/etc/ca.pem&ssl_cert_reqs=required"
+        ),
+    )
+    assert settings.eng_rq_redis_url.startswith("rediss+sentinel://")
+
+
+def test_sentinel_url_missing_redis_url_still_fails():
+    import pytest
+
+    with pytest.raises(ValueError, match="RQ Redis url is required"):
+        DoclingServeSettings(
+            eng_kind=AsyncEngine.RQ,
+            eng_rq_redis_url="",
+        )
+
+
+def test_rq_config_passes_sentinel_url_through(monkeypatch):
+    from docling_serve import orchestrator_factory
+
+    url = "rediss+sentinel://h1:26379,h2:26379/mymaster?db=0"
+    monkeypatch.setattr(
+        orchestrator_factory.docling_serve_settings,
+        "eng_rq_redis_url",
+        url,
+    )
+
+    config = orchestrator_factory._build_rq_config()
+
+    assert config.redis_url == url
