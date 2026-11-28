@@ -76,3 +76,21 @@ def test_rq_metrics_collector_builds_sentinel_client(monkeypatch):
     )
 
     assert connection == "master-client:h1"
+
+
+def test_otel_redis_url_logging_redacts_credentials():
+    from docling_serve.otel_instrumentation import _redact_redis_url
+
+    url = (
+        "rediss+sentinel://:secret@h1:26379,h2:26379/myMaster"
+        "?db=0&ssl_ca_certs=/tls/ca.pem"
+    )
+    redacted = _redact_redis_url(url)
+
+    assert "secret" not in redacted
+    assert redacted == (
+        "rediss+sentinel://:***@h1:26379,h2:26379/myMaster"
+        "?db=0&ssl_ca_certs=/tls/ca.pem"
+    )
+    # No-credential URLs pass through unchanged.
+    assert _redact_redis_url("redis://host:6379/0") == "redis://host:6379/0"

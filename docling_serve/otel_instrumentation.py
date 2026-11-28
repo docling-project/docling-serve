@@ -28,6 +28,16 @@ logger = logging.getLogger(__name__)
 FILTERED_PATHS = {"/metrics", "/health", "/healthz", "/ready", "/readyz", "/livez"}
 
 
+def _redact_redis_url(url: str) -> str:
+    """Mask credentials before logging a Redis URL."""
+    if "@" in url.split("://", 1)[-1]:
+        scheme, rest = url.split("://", 1)
+        userinfo, _, hostport = rest.rpartition("@")
+        user = userinfo.partition(":")[0]
+        return f"{scheme}://{user}:***@{hostport}"
+    return url
+
+
 def _parent_trace_state(parent_context) -> TraceState | None:
     """Return the tracestate of the parent span, or None if there is no valid parent."""
     span_context = get_current_span(parent_context).get_span_context()
@@ -160,7 +170,10 @@ def setup_otel_instrumentation(
 
     # Register RQ metrics if Redis URL is provided
     if redis_url and enable_prometheus:
-        logger.info(f"Registering RQ metrics collector for Redis at {redis_url}")
+        logger.info(
+            f"Registering RQ metrics collector for Redis at "
+            f"{_redact_redis_url(redis_url)}"
+        )
         # Sentinel-aware client factory (handles redis+sentinel:// URLs).
         connection = create_sync_client(redis_url)
         REGISTRY.register(RQCollector(connection, queue_names=rq_queue_names or []))
