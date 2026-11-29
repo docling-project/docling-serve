@@ -276,6 +276,35 @@ Notes:
   name.
 - Use the exact same URL on the API instances and the `rq-worker` processes.
 
+#### Queue routing
+
+By default all tasks are enqueued on the first queue named in
+`DOCLING_SERVE_ENG_RQ_QUEUE_NAME`. Setting
+`DOCLING_SERVE_ENG_RQ_QUEUE_ROUTING_OVERRIDE` to a JSON object routes tasks
+per mimetype instead:
+
+```sh
+DOCLING_SERVE_ENG_KIND=rq \
+DOCLING_SERVE_ENG_RQ_QUEUE_ROUTING_OVERRIDE='{"video/*": "gpu-queue", "image/*": "gpu-queue"}' \
+docling-serve rq-worker
+```
+
+Semantics:
+
+- Keys are mimetype patterns: an exact type (`image/png`), a type wildcard
+  (`video/*`), or the catch-all `*/*`. More specific patterns win over `*/*`
+  regardless of order.
+- Sources are matched against the patterns; the first matching source routes
+  the whole task (a task is a single RQ job and cannot span queues).
+- Sources that match no pattern use the default queue (the first name in
+  `DOCLING_SERVE_ENG_RQ_QUEUE_NAME`).
+- Unset, empty, or invalid entries mean single-queue behavior; invalid
+  entries log a warning and are ignored.
+- Status polling, results, heartbeats and the reapers are keyed by task id
+  and unaffected by the queue choice. Every routed queue must have at least
+  one `rq-worker` listening (via `DOCLING_SERVE_ENG_RQ_QUEUE_NAME` on that
+  worker), or tasks wait until the staged-task reaper fails them.
+
 ### Secure deployment with `oauth-proxy`
 
 Manifest example: [docling-serve-oauth.yaml](./deploy-examples/docling-serve-oauth.yaml)
