@@ -3,6 +3,7 @@ import gc
 import hashlib
 import importlib.metadata
 import logging
+import mimetypes
 import os
 import re
 import shutil
@@ -614,6 +615,14 @@ def create_app():  # noqa: C901
             callbacks=request.callbacks,
             metadata=task_metadata,
             target_document_version=target_document_version,
+            # Queue routing: guess mimetypes from source URLs (empty entries
+            # fall back to the default queue in the orchestrator).
+            source_mimetypes=[
+                (mimetypes.guess_type(str(url))[0] or "")
+                if (url := getattr(source, "url", None))
+                else ""
+                for source in sources
+            ],
         )
 
         _log.info(
@@ -671,6 +680,9 @@ def create_app():  # noqa: C901
             callbacks=callbacks or [],
             metadata=metadata,
             target_document_version=target_document_version,
+            # Multipart content types (may carry parameters; the orchestrator
+            # normalizes them before routing).
+            source_mimetypes=[file.content_type or "" for file in files],
         )
 
         _log.info(
