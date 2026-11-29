@@ -123,6 +123,12 @@ class ServicePolicy:
     callbacks_enabled: bool
     custom_vlm_enabled: bool
     custom_chart_extraction_enabled: bool
+    custom_picture_description_enabled: bool
+    custom_code_formula_enabled: bool
+    custom_table_structure_enabled: bool
+    custom_layout_enabled: bool
+    custom_picture_classification_enabled: bool
+    custom_ocr_enabled: bool
     artifact_storage_enabled: bool
     max_sources_per_request: int
     max_callbacks_per_request: int
@@ -317,6 +323,12 @@ def build_service_policy(settings: DoclingServeSettings) -> ServicePolicy:
         callbacks_enabled=settings.enable_callbacks,
         custom_vlm_enabled=settings.allow_custom_vlm_config,
         custom_chart_extraction_enabled=settings.allow_custom_chart_extraction_config,
+        custom_picture_description_enabled=settings.allow_custom_picture_description_config,
+        custom_code_formula_enabled=settings.allow_custom_code_formula_config,
+        custom_table_structure_enabled=settings.allow_custom_table_structure_config,
+        custom_layout_enabled=settings.allow_custom_layout_config,
+        custom_picture_classification_enabled=settings.allow_custom_picture_classification_config,
+        custom_ocr_enabled=settings.allow_custom_ocr_config,
         artifact_storage_enabled=settings.artifact_storage_enabled,
         max_sources_per_request=settings.max_sources_per_request,
         max_callbacks_per_request=settings.max_callbacks_per_request,
@@ -452,6 +464,43 @@ def validate_convert_options(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Custom chart extraction configuration is disabled by server policy.",
         )
+
+    # The converter manager enforces the same flags, but only once a worker picks
+    # the task up, so a rejected request would be accepted and then fail as an
+    # opaque internal error. Reject it here instead, like the VLM check above.
+    for option, enabled, label in (
+        ("ocr_custom_config", policy.custom_ocr_enabled, "OCR"),
+        ("layout_custom_config", policy.custom_layout_enabled, "layout"),
+        (
+            "table_structure_custom_config",
+            policy.custom_table_structure_enabled,
+            "table structure",
+        ),
+        (
+            "picture_description_custom_config",
+            policy.custom_picture_description_enabled,
+            "picture description",
+        ),
+        (
+            "picture_classification_custom_config",
+            policy.custom_picture_classification_enabled,
+            "picture classification",
+        ),
+        (
+            "code_formula_custom_config",
+            policy.custom_code_formula_enabled,
+            "code/formula",
+        ),
+    ):
+        if getattr(options, option) and not enabled:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"Custom {label} configuration ({option}) is disabled by "
+                    "server policy. Use a preset or ask your administrator to "
+                    "enable it."
+                ),
+            )
 
 
 def validate_target_kind(target_kind: str, policy: ServicePolicy) -> None:
