@@ -39,6 +39,7 @@ from docling_serve.policy import (
     build_service_policy,
     normalize_convert_options,
     normalize_request,
+    resolve_ocr_preset,
     validate_batch_convert_request,
     validate_chunk_request,
     validate_convert_options,
@@ -157,9 +158,51 @@ def test_omitted_ocr_preset_is_accepted_under_a_restricted_allowlist():
     )
     policy = build_service_policy(settings)
 
-    validate_convert_options(ConvertDocumentsOptions(ocr_preset="tesseract"), policy)
+    # No preset named: the request carries the model's "auto", which the
+    # allowlist excludes, but what it selects is the configured default.
+    validate_convert_options(ConvertDocumentsOptions(), policy)
     ocr = build_capabilities(settings, policy).stages["ocr"]
     assert ocr.default in [preset.id for preset in ocr.presets]
+
+
+def test_omitted_ocr_preset_resolves_to_the_configured_default():
+    policy = build_service_policy(
+        DoclingServeSettings(
+            allowed_ocr_presets=["tesseract"], default_ocr_preset="tesseract"
+        )
+    )
+
+    assert resolve_ocr_preset(ConvertDocumentsOptions(), policy) == "tesseract"
+    assert (
+        resolve_ocr_preset(ConvertDocumentsOptions(ocr_preset="auto"), policy) == "auto"
+    )
+
+
+def test_deprecated_ocr_engine_counts_as_naming_a_preset():
+    policy = build_service_policy(DoclingServeSettings(default_ocr_preset="tesseract"))
+
+    # ocr_engine is copied into ocr_preset without joining model_fields_set, so
+    # an explicit ocr_engine="auto" must not be mistaken for an omitted preset.
+    options = ConvertDocumentsOptions(ocr_engine="auto")
+    assert resolve_ocr_preset(options, policy) == "auto"
+
+
+def test_ocr_preset_default_alias_is_accepted():
+    settings = DoclingServeSettings(
+        allowed_ocr_presets=["tesseract"], default_ocr_preset="tesseract"
+    )
+    policy = build_service_policy(settings)
+
+    # jobkit keeps its "default" alias registered through any allowlist.
+    assert (
+        resolve_ocr_preset(ConvertDocumentsOptions(ocr_preset="default"), policy)
+        == "tesseract"
+    )
+    validate_convert_options(ConvertDocumentsOptions(ocr_preset="default"), policy)
+    validate_convert_options(
+        ConvertDocumentsOptions(ocr_preset="default"),
+        build_service_policy(DoclingServeSettings()),
+    )
 
 
 def test_validate_convert_options_rejects_timeout_above_policy():

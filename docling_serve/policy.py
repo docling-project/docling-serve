@@ -120,6 +120,7 @@ class ServicePolicy:
     allowed_target_types: frozenset[str]
     allowed_pipelines: frozenset[str]
     default_pipeline: str
+    default_ocr_preset: str
     callbacks_enabled: bool
     custom_vlm_enabled: bool
     custom_chart_extraction_enabled: bool
@@ -323,6 +324,7 @@ def build_service_policy(settings: DoclingServeSettings) -> ServicePolicy:
         allowed_target_types=allowed_target_types,
         allowed_pipelines=allowed_pipelines,
         default_pipeline=settings.default_pipeline,
+        default_ocr_preset=settings.default_ocr_preset,
         callbacks_enabled=settings.enable_callbacks,
         custom_vlm_enabled=settings.allow_custom_vlm_config,
         custom_chart_extraction_enabled=settings.allow_custom_chart_extraction_config,
@@ -387,6 +389,32 @@ def normalize_request(
     )
 
 
+# jobkit registers a "default" preset alias that always resolves to its own
+# configured default, and keeps it registered even when allowed_ocr_presets
+# narrows the rest, so the policy must accept the name as well.
+_DEFAULT_OCR_PRESET_ALIAS = "default"
+
+
+def resolve_ocr_preset(options: ConvertDocumentsOptions, policy: ServicePolicy) -> str:
+    """Return the preset a request actually selects.
+
+    A request that names no preset is not asking for the request model's
+    hard-coded ``"auto"``; it is asking for whatever this deployment made its
+    default. Checking the literal field value against the allowlist therefore
+    rejected every such request whenever ``default_ocr_preset`` was moved off
+    ``auto``, which an allowlist without ``auto`` forces an operator to do.
+
+    ``ocr_engine`` is the deprecated spelling and is copied into ``ocr_preset``
+    without being added to ``model_fields_set``, so both names have to be
+    consulted to tell "unset" from "set to the default value".
+    """
+    if not {"ocr_preset", "ocr_engine"} & options.model_fields_set:
+        return policy.default_ocr_preset
+    if options.ocr_preset == _DEFAULT_OCR_PRESET_ALIAS:
+        return policy.default_ocr_preset
+    return options.ocr_preset
+
+
 def validate_convert_options(
     options: ConvertDocumentsOptions, policy: ServicePolicy
 ) -> None:
@@ -413,11 +441,12 @@ def validate_convert_options(
             ),
         )
 
-    if options.ocr_preset not in policy.allowed_ocr_presets:
+    ocr_preset = resolve_ocr_preset(options, policy)
+    if ocr_preset not in policy.allowed_ocr_presets:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
-                f"ocr_preset '{options.ocr_preset}' is not allowed. "
+                f"ocr_preset '{ocr_preset}' is not allowed. "
                 f"Allowed values: {sorted(policy.allowed_ocr_presets)}."
             ),
         )
