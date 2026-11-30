@@ -245,6 +245,12 @@ def FormDepends(
     return Depends(as_form_func)
 
 
+# Validation errors meaning "this value is not a JSON object" — an unparsable
+# string or a JSON scalar or array — which is the bare-URL form. Any other error
+# came from a well-formed object and names the field that is wrong.
+_NOT_A_JSON_OBJECT = frozenset({"json_invalid", "model_type"})
+
+
 def parse_callback_item(value: str):
     """Decode one ``callbacks`` multipart form field value into a ``CallbackSpec``.
 
@@ -254,7 +260,7 @@ def parse_callback_item(value: str):
     * **Bare URL** - ``https://hook.example.com/done``  (shortcut; headers and ca_cert
       default to their ``CallbackSpec`` defaults)
 
-    A value that decodes to a JSON object is the full form, and its own field
+    A value that parses as a JSON object is the full form, and its own field
     errors are reported. Anything else is the bare-URL shortcut, so callers
     never need to JSON-encode a plain URL.
     """
@@ -262,25 +268,18 @@ def parse_callback_item(value: str):
     from docling.datamodel.service.callbacks import CallbackSpec
 
     value = value.strip()
-
-    # Only a value that is not a JSON object falls through to the URL
-    # interpretation. Retrying an object there would discard the errors that
-    # name the offending field and blame the whole object for not being a URL.
     try:
-        decoded = json.loads(value)
-    except ValueError:
-        decoded = None
-
-    if isinstance(decoded, dict):
+        # Only a value that is not a JSON object may fall through to the URL
+        # interpretation. Retrying an object there would discard the errors
+        # naming the offending field and blame the whole value for not being a
+        # URL. Pydantic already reports which of the two cases this is, so it
+        # stays the single parser rather than pre-decoding the string here.
         try:
-            return CallbackSpec.model_validate(decoded)
+            return CallbackSpec.model_validate_json(value)
         except ValidationError as e:
-            raise RequestValidationError(
-                _as_validation_errors(e, lambda loc: ("callbacks", *loc))
-            ) from e
-
-    # Treat the raw string as the callback URL.
-    try:
+            if any(err["type"] not in _NOT_A_JSON_OBJECT for err in e.errors()):
+                raise
+        # Treat the raw string as the callback URL.
         return CallbackSpec(url=AnyUrl(value))
     except ValidationError as e:
         raise RequestValidationError(

@@ -246,3 +246,19 @@ def test_callback_json_scalar_is_still_treated_as_a_url():
 
     (error,) = excinfo.value.errors()
     assert error["loc"] == ("body", "callbacks")
+
+
+def test_deeply_nested_callback_value_is_a_validation_error():
+    """Deciding on pydantic's error types keeps this off any recursive decoder.
+
+    ``json.loads("[" * 200000)`` raises ``RecursionError``, which is not a
+    ``ValueError``, so pre-decoding the string here would turn this request
+    into a 500. Pydantic reports it as ``json_invalid`` instead.
+    """
+    from fastapi.exceptions import RequestValidationError
+
+    with pytest.raises(RequestValidationError) as excinfo:
+        parse_callback_item("[" * 200_000)
+
+    (error,) = excinfo.value.errors()
+    assert error["loc"] == ("body", "callbacks")
