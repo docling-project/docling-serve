@@ -202,6 +202,11 @@ class DoclingServeSettings(BaseSettings):
     # RQ engine
     eng_rq_redis_url: str = ""
     eng_rq_queue_name: str = "convert"
+    # Optional per-mimetype queue routing override (JSON), e.g.
+    # '{"video/*": "gpu-queue", "image/*": "gpu-queue"}'. Only the listed
+    # patterns divert tasks from the default enqueue queue
+    # (eng_rq_queue_names[0]); unset means single-queue behavior.
+    eng_rq_queue_routing_override: Optional[dict[str, str]] = None
     eng_rq_results_prefix: str = "docling:results"
     eng_rq_sub_channel: str = "docling:updates"
     eng_rq_results_ttl: int = 3_600 * 4  # 4 hours default
