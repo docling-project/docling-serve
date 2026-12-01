@@ -125,7 +125,14 @@ On top of the source of file (see below), both endpoints support the same parame
 | `max_size` | int or NoneType | Maximum image dimension (width or height) |
 | `batch_size` | int | Batch size for processing multiple pages |
 | `nemotron_parse` | NemotronParseOptions | Multi-pass options for the nemotron_parse_v3_5 response format |
+| `doclang` | DocLangOptions | Page tasks for presets with the doclang response format |
 | `force_backend_text` | bool | Force use of backend text extraction instead of VLM |
+
+<h4>DocLangOptions</h4>
+
+| Field Name | Type | Description |
+|------------|------|-------------|
+| `tasks` | List[DocLangTask] or NoneType | Tasks to do on each page, for example [table, layout]. The model returns only the requested elements. Without layout the elements have no bounding boxes. detailed adds picture descriptions. The order has no effect. None converts the full page. |
 
 <h4>NemotronParseOptions</h4>
 

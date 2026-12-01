@@ -361,7 +361,7 @@ class DoclingServeSettings(BaseSettings):
     # TODO: Don't overwrite the default of docling-jobkit. This requires first some restructure in jobkit.
 
     # VLM Pipeline Control
-    default_vlm_preset: str = "granite_docling"
+    default_vlm_preset: str = "granite_docling_v2_500m"
     allowed_vlm_presets: Optional[list[str]] = None
     custom_vlm_presets: dict[str, Any] = Field(default_factory=dict)
     allowed_vlm_engines: Optional[list[str]] = None
