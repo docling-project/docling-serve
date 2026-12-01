@@ -201,7 +201,7 @@ The following options control the behavior of the Docling converter, including p
 
 | ENV | Default | Description |
 | ----|---------|-------------|
-| `DOCLING_SERVE_DEFAULT_VLM_PRESET` | `granite_docling` | Default VLM preset to use when user specifies "default". |
+| `DOCLING_SERVE_DEFAULT_VLM_PRESET` | `granite_docling_v2_500m` | Default VLM preset to use when user specifies "default". |
 | `DOCLING_SERVE_ALLOWED_VLM_PRESETS` | `null` (all allowed) | List of allowed VLM preset IDs. Accepts JSON array (`'["preset1", "preset2"]'`) or comma-separated string (`preset1,preset2`). When set, only these presets can be used. |
 | `DOCLING_SERVE_CUSTOM_VLM_PRESETS` | `{}` | Custom VLM presets defined by admin. Must be a JSON object mapping preset IDs to VlmConvertOptions. Example: `'{"my_preset": {"engine": "openai", "model": "gpt-4-vision"}}'` |
 | `DOCLING_SERVE_ALLOWED_VLM_ENGINES` | `null` (all allowed) | List of allowed VLM engine types. Accepts JSON array or comma-separated string. |

@@ -75,7 +75,7 @@ def test_nonexistent_config_file_ignored(monkeypatch):
     monkeypatch.setenv("DOCLING_SERVE_CONFIG_FILE", "/nonexistent/config.yaml")
 
     settings = DoclingServeSettings()
-    assert settings.default_vlm_preset == "granite_docling"
+    assert settings.default_vlm_preset == "granite_docling_v2_500m"
 
 
 def test_invalid_yaml_ignored(monkeypatch):
@@ -87,7 +87,7 @@ def test_invalid_yaml_ignored(monkeypatch):
     try:
         monkeypatch.setenv("DOCLING_SERVE_CONFIG_FILE", config_path)
         settings = DoclingServeSettings()
-        assert settings.default_vlm_preset == "granite_docling"
+        assert settings.default_vlm_preset == "granite_docling_v2_500m"
     finally:
         Path(config_path).unlink()
 
