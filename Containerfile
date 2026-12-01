@@ -99,14 +99,22 @@ ENV \
 
 ARG UV_SYNC_EXTRA_ARGS
 
+# Install dependencies from a WORKDIR outside the venv tree so that
+# /opt/app-root/src is not held open by the cwd or cache mount.  If uv
+# needs to (re)create the venv at UV_PROJECT_ENVIRONMENT it would
+# otherwise fail with "Resource busy" (see #774).
+WORKDIR /tmp/uv-project
+
 RUN --mount=from=uv_stage,source=/uv,target=/bin/uv \
-    --mount=type=cache,target=/opt/app-root/src/.cache/uv,uid=1001 \
+    --mount=type=cache,target=/tmp/uv-cache,uid=1001 \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    umask 002 && \
+    UV_CACHE_DIR=/tmp/uv-cache umask 002 && \
     UV_SYNC_ARGS="--frozen --no-install-project --no-dev --all-extras" && \
     uv sync ${UV_SYNC_ARGS} ${UV_SYNC_EXTRA_ARGS} --no-extra flash-attn && \
     FLASH_ATTENTION_SKIP_CUDA_BUILD=TRUE uv sync ${UV_SYNC_ARGS} ${UV_SYNC_EXTRA_ARGS} --no-build-isolation-package=flash-attn
+
+WORKDIR /opt/app-root/src
 
 ARG MODELS_LIST="layout tableformer picture_classifier rapidocr easyocr"
 
@@ -121,10 +129,10 @@ COPY --chown=1001:0 ./docling_serve ./docling_serve
 COPY --from=ui --chown=1001:0 /ui/dist ./docling_serve/ui_static
 
 RUN --mount=from=uv_stage,source=/uv,target=/bin/uv \
-    --mount=type=cache,target=/opt/app-root/src/.cache/uv,uid=1001 \
+    --mount=type=cache,target=/tmp/uv-cache,uid=1001 \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    umask 002 && uv sync --frozen --no-dev --all-extras ${UV_SYNC_EXTRA_ARGS}
+    UV_CACHE_DIR=/tmp/uv-cache umask 002 && uv sync --frozen --no-dev --all-extras ${UV_SYNC_EXTRA_ARGS}
 
 ENV LD_PRELOAD=/usr/local/lib/libmimalloc.so
 EXPOSE 5001
