@@ -221,8 +221,12 @@ function JsonInput({
   const [text, setText] = useState(() => (value == null ? "" : JSON.stringify(value, null, 2)));
   const [error, setError] = useState<string | null>(null);
 
+  // Follow values set from outside (Reset, saved options). Keep the typed
+  // text while it still parses to the current value.
   useEffect(() => {
-    if (value == null) setText("");
+    if (sameJson(text, value)) return;
+    setText(value == null ? "" : JSON.stringify(value, null, 2));
+    setError(null);
   }, [value]);
 
   return (
@@ -251,4 +255,13 @@ function JsonInput({
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>
   );
+}
+
+function sameJson(text: string, value: unknown): boolean {
+  if (text.trim() === "") return value == null;
+  try {
+    return JSON.stringify(JSON.parse(text)) === JSON.stringify(value);
+  } catch {
+    return false;
+  }
 }
