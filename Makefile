@@ -74,6 +74,13 @@ docling-serve-rocm101-gfx1151-image: Containerfile ## Build docling-serve contai
 	$(CMD_PREFIX) $(CONTAINER_RUNTIME) tag ghcr.io/docling-project/docling-serve-rocm101-gfx1151:$(TAG) ghcr.io/docling-project/docling-serve-rocm101-gfx1151:$(BRANCH_TAG)
 	$(CMD_PREFIX) $(CONTAINER_RUNTIME) tag ghcr.io/docling-project/docling-serve-rocm101-gfx1151:$(TAG) quay.io/docling-project/docling-serve-rocm101-gfx1151:$(BRANCH_TAG)
 
+.PHONY: docling-serve-xpu-image
+docling-serve-xpu-image: Containerfile ## Build docling-serve container image with Intel GPU (XPU) support
+	$(ECHO_PREFIX) printf "  %-12s Containerfile\n" "[docling-serve with Intel XPU]"
+	$(CMD_PREFIX) $(CONTAINER_RUNTIME) build --load --build-arg "UV_SYNC_EXTRA_ARGS=--no-group pypi --group xpu --no-extra flash-attn" -f Containerfile --platform linux/amd64 -t ghcr.io/docling-project/docling-serve-xpu:$(TAG) .
+	$(CMD_PREFIX) $(CONTAINER_RUNTIME) tag ghcr.io/docling-project/docling-serve-xpu:$(TAG) ghcr.io/docling-project/docling-serve-xpu:$(BRANCH_TAG)
+	$(CMD_PREFIX) $(CONTAINER_RUNTIME) tag ghcr.io/docling-project/docling-serve-xpu:$(TAG) quay.io/docling-project/docling-serve-xpu:$(BRANCH_TAG)
+
 .PHONY: action-lint
 action-lint: .action-lint ##      Lint GitHub Action workflows
 .action-lint: $(shell find .github -type f) | action-lint-file
@@ -182,3 +189,14 @@ run-docling-rocm101-gfx1151: ## Run the docling-serve container with ROCm 10.1 s
 		-e ROCR_VISIBLE_DEVICES=0 \
 		-e HSA_ENABLE_SDMA=0 \
 		ghcr.io/docling-project/docling-serve-rocm101-gfx1151:main
+
+.PHONY: run-docling-xpu
+run-docling-xpu: ## Run the docling-serve container with Intel GPU (XPU) support and assign a container name
+	$(ECHO_PREFIX) printf "  %-12s Removing existing container if it exists...\n" "[CLEANUP]"
+	$(CMD_PREFIX) $(CONTAINER_RUNTIME) rm -f docling-serve-xpu 2>/dev/null || true
+	$(ECHO_PREFIX) printf "  %-12s Running docling-serve container with Intel XPU support on port 5001...\n" "[RUN XPU]"
+	$(CMD_PREFIX) $(CONTAINER_RUNTIME) run -it --name docling-serve-xpu -p 5001:5001 \
+		--device /dev/dri:/dev/dri \
+		--group-add $(shell getent group render | cut -d: -f3) \
+		-e DOCLING_SERVE_ENABLE_UI=true \
+		ghcr.io/docling-project/docling-serve-xpu:main
