@@ -161,6 +161,12 @@ rocm101-gfx1151 = [
     "rocm-sdk-device-gfx1151==10.1.0 ; sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 
+xpu = [
+  "torch>=2.7.1",
+  "torchvision>=0.22.1",
+  "triton-xpu ; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
 [[tool.uv.dependency-metadata]]
 name = "flash-attn"
 version = "2.8.3"
@@ -180,6 +186,7 @@ conflicts = [
     { group = "rocm" },
     { group = "rocm72" },
     { group = "rocm101-gfx1151" },
+    { group = "xpu" },
   ],
 ]
 # Python 3.15 is left out until torch and ray publish cp315 wheels on PyPI
@@ -203,6 +210,7 @@ torch = [
   { index = "pytorch-rocm", group = "rocm", marker = "sys_platform == 'linux'" },
   { index = "pytorch-rocm72", group = "rocm72", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
   { index = "pytorch-rocm101", group = "rocm101-gfx1151", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
+  { index = "pytorch-xpu", group = "xpu", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
 ]
 
 torchvision = [
@@ -215,6 +223,7 @@ torchvision = [
   { index = "pytorch-rocm", group = "rocm", marker = "sys_platform == 'linux'" },
   { index = "pytorch-rocm72", group = "rocm72", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
   { index = "pytorch-rocm101", group = "rocm101-gfx1151", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
+  { index = "pytorch-xpu", group = "xpu", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
 ]
 
 pytorch-triton-rocm = [
@@ -253,6 +262,10 @@ amd-torchvision-device-gfx1151 = [
 ]
 rocm-sdk-device-gfx1151 = [
   { index = "pytorch-rocm101", group = "rocm101-gfx1151", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
+]
+
+triton-xpu = [
+  { index = "pytorch-xpu", group = "xpu", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
 ]
 
 # docling-slim = { git = "https://github.com/docling-project/docling/", rev = "main" }
@@ -304,6 +317,11 @@ explicit = true
 [[tool.uv.index]]
 name = "pytorch-rocm101"
 url = "https://stable.repo.amd.com/rocm/whl-next"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-xpu"
+url = "https://download.pytorch.org/whl/xpu"
 explicit = true
 
 [tool.setuptools.packages.find]
