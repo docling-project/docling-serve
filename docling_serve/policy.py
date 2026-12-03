@@ -357,6 +357,12 @@ def resolve_default_target(policy: ServicePolicy) -> TargetRequest:
     return InBodyTarget()
 
 
+# jobkit registers a "default" preset alias that always resolves to its own
+# configured default, and keeps it registered even when allowed_ocr_presets
+# narrows the rest, so the policy must accept the name as well.
+_DEFAULT_OCR_PRESET_ALIAS = "default"
+
+
 def normalize_convert_options(
     options: ConvertDocumentsOptions, policy: ServicePolicy
 ) -> ConvertDocumentsOptions:
@@ -375,6 +381,17 @@ def normalize_convert_options(
         if options.include_page_images:
             updates["include_page_images"] = False
 
+    # The request model hard-codes ocr_preset="auto", so an omitted preset would
+    # reach the converter as "auto" and bypass default_ocr_preset (or fail, when
+    # the allowlist excludes "auto"). Send jobkit's "default" alias instead.
+    # Leave it alone when ocr_custom_config is set: there "auto" means "use the
+    # custom config", and any other preset is rejected by the request model.
+    if (
+        not {"ocr_preset", "ocr_engine"} & options.model_fields_set
+        and not options.ocr_custom_config
+    ):
+        updates["ocr_preset"] = _DEFAULT_OCR_PRESET_ALIAS
+
     if not updates:
         return options
     return options.model_copy(update=updates, deep=True)
@@ -387,12 +404,6 @@ def normalize_request(
         update={"options": normalize_convert_options(request.options, policy)},
         deep=True,
     )
-
-
-# jobkit registers a "default" preset alias that always resolves to its own
-# configured default, and keeps it registered even when allowed_ocr_presets
-# narrows the rest, so the policy must accept the name as well.
-_DEFAULT_OCR_PRESET_ALIAS = "default"
 
 
 def resolve_ocr_preset(options: ConvertDocumentsOptions, policy: ServicePolicy) -> str:

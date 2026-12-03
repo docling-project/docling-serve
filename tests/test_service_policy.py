@@ -801,3 +801,33 @@ def test_validate_batch_convert_request_rejects_disallowed_source_type():
 
     with pytest.raises(HTTPException, match="source kind 's3' is not allowed"):
         validate_batch_convert_request(request, policy)
+
+
+@pytest.mark.parametrize("allowed", [["tesseract"], None])
+def test_omitted_ocr_preset_reaches_the_converter_as_the_configured_default(allowed):
+    from docling.datamodel.pipeline_options import TesseractCliOcrOptions
+    from docling_jobkit.convert.manager import (
+        DoclingConverterManager,
+        DoclingConverterManagerConfig,
+    )
+
+    settings = DoclingServeSettings(
+        allowed_ocr_presets=allowed, default_ocr_preset="tesseract"
+    )
+    policy = build_service_policy(settings)
+    manager = DoclingConverterManager(
+        DoclingConverterManagerConfig(
+            allowed_ocr_presets=allowed, default_ocr_preset="tesseract"
+        )
+    )
+
+    options = normalize_convert_options(ConvertDocumentsOptions(), policy)
+    validate_convert_options(options, policy)
+    assert isinstance(manager._parse_ocr_options(options), TesseractCliOcrOptions)
+
+
+def test_normalize_keeps_auto_preset_with_ocr_custom_config():
+    policy = build_service_policy(DoclingServeSettings(default_ocr_preset="tesseract"))
+    options = ConvertDocumentsOptions(ocr_custom_config={"kind": "tesseract"})
+
+    assert normalize_convert_options(options, policy).ocr_preset == "auto"
