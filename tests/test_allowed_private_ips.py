@@ -35,28 +35,48 @@ def test_unset_by_default(monkeypatch):
 
 
 def test_parses_comma_separated(monkeypatch):
-    monkeypatch.setenv("DOCLING_SERVE_ALLOWED_PRIVATE_IPS", "172.16.0.0/12, 10.0.0.5")
+    monkeypatch.setenv("DOCLING_SERVE_ALLOWED_PRIVATE_IPS", "172.28.0.0/16, 10.0.0.5")
     assert DoclingServeSettings().allowed_private_ips == [
-        "172.16.0.0/12",
-        "10.0.0.5",
+        "172.28.0.0/16",
+        "10.0.0.5/32",
     ]
 
 
 def test_parses_json_array(monkeypatch):
     monkeypatch.setenv(
-        "DOCLING_SERVE_ALLOWED_PRIVATE_IPS", '["192.168.1.0/24", "fd00::/8"]'
+        "DOCLING_SERVE_ALLOWED_PRIVATE_IPS", '["192.168.1.0/24", "FD12:3456::1"]'
     )
     assert DoclingServeSettings().allowed_private_ips == [
         "192.168.1.0/24",
-        "fd00::/8",
+        "fd12:3456::1/128",
     ]
 
 
-@pytest.mark.parametrize("bad_entry", ["minio", "10.0.0.0/33", "300.1.2.3"])
+@pytest.mark.parametrize("bad_entry", ["10.0.0.0/33", "300.1.2.3", "minio:9000"])
 def test_rejects_entry_that_is_not_an_ip_or_cidr(monkeypatch, bad_entry):
     monkeypatch.setenv("DOCLING_SERVE_ALLOWED_PRIVATE_IPS", f"10.0.0.0/8,{bad_entry}")
     with pytest.raises(ValidationError, match=bad_entry):
         DoclingServeSettings()
+
+
+def test_hostname_error_points_to_the_workaround(monkeypatch):
+    monkeypatch.setenv("DOCLING_SERVE_ALLOWED_PRIVATE_IPS", "minio")
+    with pytest.raises(ValidationError) as excinfo:
+        DoclingServeSettings()
+    message = str(excinfo.value)
+    assert "'minio'" in message
+    assert "hostnames are not supported" in message
+    assert "HTTP sources on private networks" in message
+
+
+def test_rejects_range_with_host_bits_set(monkeypatch):
+    monkeypatch.setenv("DOCLING_SERVE_ALLOWED_PRIVATE_IPS", "172.28.5.0/16")
+    with pytest.raises(ValidationError) as excinfo:
+        DoclingServeSettings()
+    message = str(excinfo.value)
+    assert "host bits set" in message
+    assert "'172.28.0.0/16'" in message
+    assert "'172.28.5.0'" in message
 
 
 # --- applying to docling-core -------------------------------------------------
@@ -71,10 +91,18 @@ def test_none_leaves_core_allowlist_untouched():
 def test_adds_to_core_allowlist_once():
     docling_core_settings.allowed_private_ips = ["10.0.0.5"]
 
-    apply_allowed_private_ips(["172.16.0.0/12", "10.0.0.5"])
-    apply_allowed_private_ips(["172.16.0.0/12", "10.0.0.5"])
+    apply_allowed_private_ips(["172.28.0.0/16", "10.0.0.5/32"])
+    apply_allowed_private_ips(["172.28.0.0/16", "10.0.0.5/32"])
 
-    assert docling_core_settings.allowed_private_ips == ["10.0.0.5", "172.16.0.0/12"]
+    assert docling_core_settings.allowed_private_ips == ["10.0.0.5", "172.28.0.0/16"]
+
+
+def test_logs_allowlist_at_info(caplog):
+    with caplog.at_level(logging.INFO, logger="docling_serve.private_ips"):
+        apply_allowed_private_ips(["172.28.0.0/16"])
+    [record] = caplog.records
+    assert record.levelno == logging.INFO
+    assert "172.28.0.0/16" in record.getMessage()
 
 
 @pytest.mark.parametrize(
@@ -82,21 +110,39 @@ def test_adds_to_core_allowlist_once():
     [
         ("127.0.0.1", "loopback"),
         ("::1", "loopback"),
+        ("0.0.0.0", "unspecified"),
+        ("::", "unspecified"),
         ("169.254.169.254", "link-local"),
-        ("0.0.0.0/0", "loopback and link-local"),
+        ("fd00:ec2::254", "cloud metadata service"),
+        ("fd00::/8", "cloud metadata service"),
+        ("100.64.0.0/10", "cloud metadata service"),
+        ("192.0.0.192", "cloud metadata service"),
     ],
 )
 def test_warns_about_sensitive_ranges(caplog, entry, kinds):
     with caplog.at_level(logging.WARNING, logger="docling_serve.private_ips"):
         apply_allowed_private_ips([entry])
-    assert f"includes {kinds} addresses" in caplog.text
+    [record] = caplog.records
+    assert record.levelno == logging.WARNING
+    assert "includes" in record.getMessage()
+    assert kinds in record.getMessage()
 
 
-@pytest.mark.parametrize("entry", ["10.0.0.0/8", "172.16.0.0/12", "fd00::/8"])
+@pytest.mark.parametrize("entry", ["0.0.0.0/0", "::/0"])
+def test_warns_that_whole_address_space_disables_the_check(caplog, entry):
+    with caplog.at_level(logging.WARNING, logger="docling_serve.private_ips"):
+        apply_allowed_private_ips([entry])
+    [record] = caplog.records
+    assert "turns off the private-address check" in record.getMessage()
+
+
+@pytest.mark.parametrize(
+    "entry", ["10.0.0.0/8", "172.28.0.0/16", "fd12:3456:789a::/48"]
+)
 def test_no_sensitive_warning_for_private_networks(caplog, entry):
     with caplog.at_level(logging.WARNING, logger="docling_serve.private_ips"):
         apply_allowed_private_ips([entry])
-    assert "includes" not in caplog.text
+    assert caplog.records == []
 
 
 # --- end to end ---------------------------------------------------------------
