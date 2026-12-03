@@ -1,5 +1,4 @@
 import enum
-import ipaddress
 import json
 import logging
 import sys
@@ -20,6 +19,8 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 from typing_extensions import Self
+
+from docling_serve.private_ips import normalize_entry
 
 _log = logging.getLogger(__name__)
 
@@ -534,23 +535,17 @@ class DoclingServeSettings(BaseSettings):
     def validate_allowed_private_ips(
         cls, v: Optional[list[str]]
     ) -> Optional[list[str]]:
-        """Reject entries that are not an IP address or a CIDR range.
+        """Reject entries that are not an IP address or a CIDR range, and store
+        the rest in CIDR form (``10.0.0.5`` becomes ``10.0.0.5/32``).
 
         docling-core skips a malformed entry with a warning at fetch time, so a
         typo would only show up as a failed download. Failing at startup names
-        the bad entry instead.
+        the bad entry instead. A range with host bits set (``172.28.5.0/16``) is
+        rejected rather than widened.
         """
         if v is None:
             return None
-        for entry in v:
-            try:
-                ipaddress.ip_network(entry.strip(), strict=False)
-            except ValueError:
-                raise ValueError(
-                    f"allowed_private_ips entry {entry!r} is not an IP address "
-                    "or CIDR range."
-                ) from None
-        return [entry.strip() for entry in v]
+        return [normalize_entry(entry) for entry in v]
 
     @field_validator("log_level", mode="before")
     @classmethod
