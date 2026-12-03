@@ -404,6 +404,7 @@ def rq_worker() -> Any:
 
     from docling_serve.logging_config import setup_logging
     from docling_serve.orchestrator_factory import _build_rq_config
+    from docling_serve.private_ips import apply_allowed_private_ips
     from docling_serve.rq_instrumentation import setup_rq_worker_instrumentation
     from docling_serve.rq_worker_instrumented import InstrumentedRQWorker
 
@@ -422,6 +423,9 @@ def rq_worker() -> Any:
     # Set up OpenTelemetry for the worker process
     if docling_serve_settings.otel_enable_traces:
         setup_rq_worker_instrumentation()
+
+    # The worker fetches HTTP sources, so it needs the allowlist too.
+    apply_allowed_private_ips(docling_serve_settings.allowed_private_ips)
 
     rq_config = _build_rq_config()
 

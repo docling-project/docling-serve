@@ -83,6 +83,7 @@ THe following table describes the options to configure the Docling Serve app.
 |  | `DOCLING_SERVE_MAX_CALLBACKS_PER_REQUEST` | `5` | The maximum number of callbacks a single request may register. Requests with more are rejected with 422. |
 |  | `DOCLING_SERVE_ALLOWED_SOURCE_TYPES` | `null` (built-in API sources) | List of allowed batch source kinds. Accepts a JSON array or comma-separated string. Registered plugin sources require explicit inclusion; `local_path` is never available remotely. |
 |  | `DOCLING_SERVE_ALLOWED_TARGET_TYPES` | `null` (built-in API targets) | List of allowed target kinds. Accepts a JSON array or comma-separated string. Registered plugin targets require explicit inclusion and artifact result mode; `local_path` is never available remotely. |
+|  | `DOCLING_SERVE_ALLOWED_PRIVATE_IPS` | `null` | IP addresses and CIDR ranges that HTTP sources may be fetched from although they are not public, e.g. `172.16.0.0/12` for a MinIO container on a Docker network. Accepts a JSON array or comma-separated string; an entry that is not an IP or CIDR stops the server at startup. Added to Docling's `DOCLINGCORE_ALLOWED_PRIVATE_IPS`. See [HTTP sources on private networks](#http-sources-on-private-networks). |
 |  | `DOCLING_SERVE_DEFAULT_PIPELINE` | `standard` | Pipeline used for PDF and image inputs when a request does not set `pipeline`. `DOCLING_SERVE_LOAD_MODELS_AT_BOOT` warms up this pipeline. Must be one of `DOCLING_SERVE_ALLOWED_PIPELINES`, otherwise the server does not start. |
 |  | `DOCLING_SERVE_ALLOWED_PIPELINES` | `null` (all supported pipelines) | List of pipelines a request may select with `pipeline`. Accepts a JSON array or comma-separated string of the supported pipelines, `standard` and `vlm`. Other values are rejected with a 422. Only PDF and image inputs are affected; office and HTML formats always use the simple pipeline. For example, allow only the VLM pipeline with `DOCLING_SERVE_ALLOWED_PIPELINES=vlm` and `DOCLING_SERVE_DEFAULT_PIPELINE=vlm`. |
 |  | `DOCLING_SERVE_SYNC_POLL_INTERVAL` | `2` | Number of seconds to sleep between polling the task status in the sync endpoints. |
@@ -100,6 +101,49 @@ THe following table describes the options to configure the Docling Serve app.
 |  | `DOCLING_SERVE_CORS_HEADERS` | `["*"]` | A list of HTTP request headers that should be supported for cross-origin requests. |
 |  | `DOCLING_SERVE_API_KEY` | | If specified, all the API requests must contain the header `X-Api-Key` with this value. |
 |  | `DOCLING_SERVE_ENG_KIND` | `local` | The compute engine to use for the async tasks. Possible values are `local`, `rq` and `ray`. See below for more configurations of the engines. |
+
+### HTTP sources on private networks
+
+To protect against server-side request forgery, Docling refuses to fetch an
+`http` source whose host resolves to an address that is not public: private
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), loopback, link-local and
+similar ranges. The request then fails with `URL is not allowed`.
+
+When documents live on your own network, for example presigned URLs from a
+MinIO container in the same Docker Compose stack, list the addresses the server
+may fetch from in `DOCLING_SERVE_ALLOWED_PRIVATE_IPS`:
+
+```yaml
+services:
+  docling-serve:
+    image: quay.io/docling-project/docling-serve
+    environment:
+      # The subnet of the network below, so MinIO is reachable whatever IP it gets.
+      DOCLING_SERVE_ALLOWED_PRIVATE_IPS: "172.28.0.0/16"
+    networks: [docs]
+  minio:
+    image: quay.io/minio/minio
+    command: server /data
+    networks: [docs]
+
+networks:
+  docs:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+```
+
+Entries are IP addresses or CIDR ranges, not hostnames: the check applies to
+the address a hostname resolves to, so pin the network's subnet as above.
+Keep the list as narrow as you can. Every listed address becomes reachable by
+any client that can submit an `http` source, and the server logs a warning when
+the list includes loopback or link-local addresses (the latter hold cloud
+metadata services such as `169.254.169.254`).
+
+The setting applies to the API server and the RQ workers. With the Ray engine,
+also pass `DOCLINGCORE_ALLOWED_PRIVATE_IPS` (a JSON array) to the Ray workers
+through `DOCLING_SERVE_ENG_RAY_RUNTIME_ENV`, for example
+`{"env_vars": {"DOCLINGCORE_ALLOWED_PRIVATE_IPS": "[\"172.28.0.0/16\"]"}}`.
 
 ### Configuration File Support
 
