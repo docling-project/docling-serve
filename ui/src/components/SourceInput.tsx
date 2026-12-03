@@ -89,7 +89,6 @@ export function SourceInput({ source, onChange, maxFileSize }: Props) {
                 onClick={(event) => {
                   event.stopPropagation();
                   onChange(null);
-                  if (inputRef.current) inputRef.current.value = "";
                 }}
               >
                 <X className="size-4" />
@@ -105,7 +104,17 @@ export function SourceInput({ source, onChange, maxFileSize }: Props) {
               </p>
             </>
           )}
-          <input ref={inputRef} type="file" className="hidden" onChange={(e) => pick(e.target.files)} />
+          <input
+            ref={inputRef}
+            type="file"
+            className="hidden"
+            onChange={(e) => {
+              pick(e.target.files);
+              // Empty the input, or picking the same file again (e.g. after
+              // another file was dropped on the page) fires no change event.
+              e.target.value = "";
+            }}
+          />
         </div>
       </TabsContent>
 

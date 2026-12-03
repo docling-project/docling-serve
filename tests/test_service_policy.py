@@ -39,7 +39,6 @@ from docling_serve.policy import (
     build_service_policy,
     normalize_convert_options,
     normalize_request,
-    resolve_ocr_preset,
     validate_batch_convert_request,
     validate_chunk_request,
     validate_convert_options,
@@ -111,7 +110,7 @@ def test_build_service_policy_allows_custom_ocr_presets():
         )
     )
 
-    assert "korean" in policy.allowed_ocr_presets
+    assert "korean" in policy.stages["ocr"].presets
     validate_convert_options(ConvertDocumentsOptions(ocr_preset="korean"), policy)
 
 
@@ -124,7 +123,7 @@ def test_allowed_ocr_presets_keeps_custom_ocr_presets_selectable():
         )
     )
 
-    assert policy.allowed_ocr_presets == {"rapidocr", "korean"}
+    assert set(policy.stages["ocr"].presets) == {"default", "rapidocr", "korean"}
     with pytest.raises(HTTPException, match="ocr_preset 'easyocr' is not allowed"):
         validate_convert_options(ConvertDocumentsOptions(ocr_preset="easyocr"), policy)
 
@@ -148,7 +147,7 @@ def test_default_ocr_preset_may_be_a_custom_preset():
         )
     )
 
-    assert policy.allowed_ocr_presets == {"korean"}
+    assert set(policy.stages["ocr"].presets) == {"default", "korean"}
     validate_convert_options(ConvertDocumentsOptions(ocr_preset="korean"), policy)
 
 
@@ -158,24 +157,31 @@ def test_omitted_ocr_preset_is_accepted_under_a_restricted_allowlist():
     )
     policy = build_service_policy(settings)
 
-    # No preset named: the request carries the model's "auto", which the
-    # allowlist excludes, but what it selects is the configured default.
-    validate_convert_options(ConvertDocumentsOptions(), policy)
+    # No preset named: the request model carries "auto", which the allowlist
+    # excludes, but what it selects is the configured default.
+    options = normalize_convert_options(ConvertDocumentsOptions(), policy)
+    validate_convert_options(options, policy)
     ocr = build_capabilities(settings, policy).stages["ocr"]
     assert ocr.default in [preset.id for preset in ocr.presets]
 
 
-def test_omitted_ocr_preset_resolves_to_the_configured_default():
+def test_normalize_sends_an_omitted_ocr_preset_as_the_default_alias():
     policy = build_service_policy(
         DoclingServeSettings(
             allowed_ocr_presets=["tesseract"], default_ocr_preset="tesseract"
         )
     )
 
-    assert resolve_ocr_preset(ConvertDocumentsOptions(), policy) == "tesseract"
-    assert (
-        resolve_ocr_preset(ConvertDocumentsOptions(ocr_preset="auto"), policy) == "auto"
+    options = normalize_convert_options(ConvertDocumentsOptions(), policy)
+    assert options.ocr_preset == "default"
+
+    # An explicit "auto" is a client choice: keep it, and reject it.
+    explicit = normalize_convert_options(
+        ConvertDocumentsOptions(ocr_preset="auto"), policy
     )
+    assert explicit.ocr_preset == "auto"
+    with pytest.raises(HTTPException, match="ocr_preset 'auto' is not allowed"):
+        validate_convert_options(explicit, policy)
 
 
 def test_deprecated_ocr_engine_counts_as_naming_a_preset():
@@ -184,7 +190,7 @@ def test_deprecated_ocr_engine_counts_as_naming_a_preset():
     # ocr_engine is copied into ocr_preset without joining model_fields_set, so
     # an explicit ocr_engine="auto" must not be mistaken for an omitted preset.
     options = ConvertDocumentsOptions(ocr_engine="auto")
-    assert resolve_ocr_preset(options, policy) == "auto"
+    assert normalize_convert_options(options, policy).ocr_preset == "auto"
 
 
 def test_ocr_preset_default_alias_is_accepted():
@@ -194,10 +200,6 @@ def test_ocr_preset_default_alias_is_accepted():
     policy = build_service_policy(settings)
 
     # jobkit keeps its "default" alias registered through any allowlist.
-    assert (
-        resolve_ocr_preset(ConvertDocumentsOptions(ocr_preset="default"), policy)
-        == "tesseract"
-    )
     validate_convert_options(ConvertDocumentsOptions(ocr_preset="default"), policy)
     validate_convert_options(
         ConvertDocumentsOptions(ocr_preset="default"),
@@ -351,9 +353,7 @@ def test_capabilities_report_allowed_and_default_pipeline():
         allowed_pipelines=["vlm", "standard"], default_pipeline="vlm"
     )
 
-    capabilities = build_capabilities(
-        settings, build_service_policy(settings), manager=object()
-    )
+    capabilities = build_capabilities(settings, build_service_policy(settings))
 
     assert capabilities.pipelines.allowed == ["standard", "vlm"]
     assert capabilities.pipelines.default == "vlm"

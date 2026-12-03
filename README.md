@@ -61,37 +61,51 @@ The following container images are available for running **Docling Serve** with 
 |-------|-------------|----------------|------|
 | [`ghcr.io/docling-project/docling-serve`](https://github.com/docling-project/docling-serve/pkgs/container/docling-serve) <br> [`quay.io/docling-project/docling-serve`](https://quay.io/repository/docling-project/docling-serve) | Base image with all packages installed from the official PyPI index. | `linux/amd64`, `linux/arm64` | 4.4 GB (arm64) <br> 8.7 GB (amd64) |
 | [`ghcr.io/docling-project/docling-serve-cpu`](https://github.com/docling-project/docling-serve/pkgs/container/docling-serve-cpu) <br> [`quay.io/docling-project/docling-serve-cpu`](https://quay.io/repository/docling-project/docling-serve-cpu) | CPU-only variant, using `torch` from the PyTorch CPU index. | `linux/amd64`, `linux/arm64` | 4.4 GB |
-| [`ghcr.io/docling-project/docling-serve-cu128`](https://github.com/docling-project/docling-serve/pkgs/container/docling-serve-cu128) <br> [`quay.io/docling-project/docling-serve-cu128`](https://quay.io/repository/docling-project/docling-serve-cu128) | CUDA 12.8 build with `torch` from the cu128 index. | `linux/amd64` | 11.4 GB |
-| [`ghcr.io/docling-project/docling-serve-cu130`](https://github.com/docling-project/docling-serve/pkgs/container/docling-serve-cu130) <br> [`quay.io/docling-project/docling-serve-cu130`](https://quay.io/repository/docling-project/docling-serve-cu130) | CUDA 13.0 build with `torch` from the cu130 index. | `linux/amd64`, `linux/arm64` | TBD |
+| [`ghcr.io/docling-project/docling-serve-cu13`](https://github.com/docling-project/docling-serve/pkgs/container/docling-serve-cu13) <br> [`quay.io/docling-project/docling-serve-cu13`](https://quay.io/repository/docling-project/docling-serve-cu13) | CUDA 13.x image. Floating name that always points to the CUDA 13 build we currently ship (today: CUDA 13.2). Runs on any NVIDIA driver `>=580`. | `linux/amd64`, `linux/arm64` | TBD |
+| [`ghcr.io/docling-project/docling-serve-cu132`](https://github.com/docling-project/docling-serve/pkgs/container/docling-serve-cu132) <br> [`quay.io/docling-project/docling-serve-cu132`](https://quay.io/repository/docling-project/docling-serve-cu132) | CUDA 13.2 build with `torch` from the PyTorch cu132 index. Same image as `docling-serve-cu13`, pinned to the exact CUDA version. | `linux/amd64`, `linux/arm64` | TBD |
+
+We publish only the CUDA version that PyTorch marks as **stable** for its current release. All CUDA 13.x versions run on the same drivers (`>=580`, via CUDA minor version compatibility), so moving to a newer 13.x minor version requires no driver change.
 
 > [!IMPORTANT]
 > **CUDA Image Tagging Policy**
 >
-> CUDA-specific images (`-cu128`, `-cu130`) follow PyTorch's CUDA version support lifecycle and are tagged differently from base images:
+> CUDA images follow PyTorch's CUDA support lifecycle and are tagged differently from base images:
 >
-> - **Base images** (`docling-serve`, `docling-serve-cpu`): Tagged with `latest` and `main` for convenience
-> - **CUDA images** (`docling-serve-cu*`): **Only tagged with explicit versions** (e.g., `1.12.0`) and `main`
+> - **Base images** (`docling-serve`, `docling-serve-cpu`): tagged with `latest`, `main` and release versions.
+> - **CUDA images** (`docling-serve-cu13`, `docling-serve-cu132`): tagged **only** with release versions (e.g. `v1.42.0`) and `main`. There is **no `latest` tag**.
 >
-> **Why?** CUDA versions are deprecated over time as PyTorch adds support for newer CUDA releases. To avoid accidentally pulling deprecated CUDA versions, CUDA images intentionally exclude the `latest` tag. Always use explicit version tags like:
+> **Which name should I use?**
+>
+> - `docling-serve-cu13`: follows the stable CUDA 13.x minor version across docling-serve releases. Recommended for most users.
+> - `docling-serve-cu132`: pins the exact CUDA minor version. Once PyTorch moves to a newer CUDA, this name stops receiving new releases and a new `-cuXYZ` name takes its place.
+>
+> **Why no `latest`?** When a CUDA line is retired (for example, when CUDA 14 replaces CUDA 13), its images stop receiving updates. Without a `latest` tag, a deployment cannot keep pulling a retired image without noticing. Always use an explicit version tag:
 >
 > ```bash
-> # ✅ Recommended: Explicit version
-> docker pull quay.io/docling-project/docling-serve-cu130:v1.18.0
+> # ✅ Recommended: explicit version
+> docker pull quay.io/docling-project/docling-serve-cu13:v1.42.0
 >
 > # ❌ Not available for CUDA images
-> docker pull quay.io/docling-project/docling-serve-cu130:latest
+> docker pull quay.io/docling-project/docling-serve-cu13:latest
 > ```
+>
+> **Retired CUDA images:** `docling-serve-cu124`, `-cu126`, `-cu128` and `-cu130` are no longer built. Their existing version tags remain available, but they will not receive new releases.
 
 #### 🚫 Not Distributed
 
-An image for AMD ROCm 6.3 (`docling-serve-rocm`) is supported but **not published** due to its large size.
+An image for AMD ROCm 6.3 (`docling-serve-rocm`) and ROCm 10.1 (`docling-serve-rocm101-gfx1151`) are supported but **not published** due to their large size (around 10 GB for ROCm 10.1).
 
-To build it locally:
+To build them locally:
 
 ```bash
 git clone --branch main https://github.com/docling-project/docling-serve.git
 cd docling-serve/
+
+# Build for ROCm 6.3
 make docling-serve-rocm-image
+
+# Build for ROCm 10.1 (AMD Strix Halo gfx1151)
+make docling-serve-rocm101-gfx1151-image
 ```
 
 For deployment using Docker Compose, see [docs/deployment.md](docs/deployment.md).
