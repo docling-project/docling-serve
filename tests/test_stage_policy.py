@@ -114,6 +114,7 @@ def test_capabilities_presets_match_what_validation_accepts():
     settings = DoclingServeSettings(
         allowed_vlm_presets=["granite_docling"],
         allowed_ocr_presets=["rapidocr"],
+        default_ocr_preset="rapidocr",
     )
     policy = build_service_policy(settings)
     stages = build_capabilities(settings, policy).stages

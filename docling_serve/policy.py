@@ -365,6 +365,11 @@ def _build_stage_policies(
     return MappingProxyType(stages)
 
 
+# jobkit registers a "default" OCR preset alias for its configured default and
+# keeps it registered through any allowed_ocr_presets.
+_DEFAULT_OCR_PRESET_ALIAS = "default"
+
+
 def build_service_policy(
     settings: DoclingServeSettings, manager: Any = None
 ) -> ServicePolicy:
@@ -430,10 +435,23 @@ def build_service_policy(
 
         manager = DoclingConverterManager(_build_cm_config(settings))
 
+    stages = _build_stage_policies(settings, manager)
+    # A request that omits `ocr_preset` runs the configured default, so the
+    # default must be a preset the deployment accepts. The "default" alias is
+    # always registered, so it does not count.
+    ocr = stages["ocr"]
+    ocr_presets = sorted(set(ocr.presets) - {_DEFAULT_OCR_PRESET_ALIAS})
+    if ocr.default_preset not in ocr_presets:
+        raise ValueError(
+            f"default_ocr_preset {ocr.default_preset!r} is not in "
+            f"allowed_ocr_presets {ocr_presets}; set "
+            "DOCLING_SERVE_DEFAULT_OCR_PRESET to one of them."
+        )
+
     return ServicePolicy(
         max_document_timeout=settings.max_document_timeout,
         max_images_scale=settings.max_images_scale,
-        stages=_build_stage_policies(settings, manager),
+        stages=stages,
         allowed_source_types=allowed_source_types,
         allowed_target_types=allowed_target_types,
         allowed_pipelines=allowed_pipelines,
@@ -485,6 +503,17 @@ def normalize_convert_options(
             updates["include_images"] = False
         if options.include_page_images:
             updates["include_page_images"] = False
+
+    # The request model hard-codes ocr_preset="auto", so an omitted preset would
+    # reach the converter as "auto" and bypass default_ocr_preset (or fail, when
+    # the allowlist excludes "auto"). Send jobkit's "default" alias instead.
+    # Leave it alone when ocr_custom_config is set: there "auto" means "use the
+    # custom config", and any other preset is rejected by the request model.
+    if (
+        not {"ocr_preset", "ocr_engine"} & options.model_fields_set
+        and not options.ocr_custom_config
+    ):
+        updates["ocr_preset"] = _DEFAULT_OCR_PRESET_ALIAS
 
     if not updates:
         return options
