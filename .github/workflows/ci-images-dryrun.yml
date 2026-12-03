@@ -36,4 +36,5 @@ jobs:
       ghcr_image_name: ${{ matrix.spec.name }}
       quay_image_name: ""
       platforms: ${{ matrix.spec.platforms }}
+      alias_image_name: ${{ matrix.spec.alias || '' }}
       tag_latest: ${{ matrix.spec.tag_latest }}

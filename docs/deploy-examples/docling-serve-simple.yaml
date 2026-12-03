@@ -55,4 +55,5 @@ spec:
               containerPort: 5001
               protocol: TCP
           imagePullPolicy: Always
-          image: 'ghcr.io/docling-project/docling-serve-cu124'
+          # CUDA images have no :latest tag. Pin a release tag (e.g. v1.42.0) for production.
+          image: 'ghcr.io/docling-project/docling-serve-cu13:main'

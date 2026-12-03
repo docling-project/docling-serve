@@ -44,7 +44,7 @@ curl -X 'POST' \
 
 - debian/ubuntu/rhel/fedora/opensuse
 - docker
-- nvidia drivers >=550.54.14
+- nvidia drivers >=580 (required by the CUDA 13 images)
 - nvidia-container-toolkit
 
 Docs:
@@ -227,7 +227,7 @@ This deployment example has the following features:
 
 - Deployment configuration
 - Service configuration
-- NVIDIA cuda enabled
+- NVIDIA cuda enabled (`docling-serve-cu13` image, requires nodes with NVIDIA drivers >=580)
 
 Install the app with:
 

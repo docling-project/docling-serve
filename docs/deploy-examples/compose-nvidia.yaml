@@ -2,7 +2,8 @@
 
 services:
   docling-serve:
-    image: ghcr.io/docling-project/docling-serve-cu126:main
+    # CUDA images have no :latest tag. Pin a release tag (e.g. v1.42.0) for production.
+    image: ghcr.io/docling-project/docling-serve-cu13:main
     container_name: docling-serve
     ports:
       - "5001:5001"
