@@ -280,7 +280,7 @@ schemas (unless `DOCLING_SERVE_ENABLE_API_DOCS=false`). Plugin installation or p
 
 `GET /v1/capabilities` describes what the running deployment accepts, so clients can offer only valid choices:
 
-- `stages`: for each model stage (OCR, layout, table structure, VLM pipeline, picture description and classification, code/formula, chart extraction, chunking), the request option that selects the preset, the allowed presets with their name and description, the preset `default` resolves to, and whether a custom config is allowed (`custom_config_option`).
+- `stages`: for each model stage (OCR, layout, table structure, VLM pipeline, picture description and classification, code/formula, chart extraction, chunking), the request option that selects the preset, the allowed presets with their name and description, the preset `default` resolves to, and whether a custom config is allowed (`custom_config_option`). A stage that only runs in pipelines the deployment does not allow is left out: OCR, layout and table structure belong to the `standard` pipeline, and the VLM pipeline stage to `vlm`. The same presets are enforced on requests: a preset that is not listed is rejected with a 422.
 - `sources`, `targets` (with the default target), `output_formats`, `image_export_modes` and `pipelines` (with the pipeline used when a request omits `pipeline`).
 - `limits` (for example `max_file_size` and `max_images_scale`) and `features` (for example whether an API key is required and whether artifact storage is enabled).
 
@@ -578,6 +578,9 @@ data = response.json()
 ### Picture description options
 
 When the picture description enrichment is activated, users may specify which model and which execution mode to use for this task. There are two choices for the execution mode: _local_ will run the vision-language model directly, _api_ will invoke an external API endpoint.
+
+> [!NOTE]
+> `picture_description_local` and `picture_description_api` are deprecated in favour of `picture_description_preset` and `picture_description_custom_config`. Like the custom config, they choose the model on the client side, so the server accepts them only when `DOCLING_SERVE_ALLOW_CUSTOM_PICTURE_DESCRIPTION_CONFIG=true`. The same applies to `vlm_pipeline_model_local` and `vlm_pipeline_model_api` with `DOCLING_SERVE_ALLOW_CUSTOM_VLM_CONFIG`.
 
 The local option is specified with:
 
