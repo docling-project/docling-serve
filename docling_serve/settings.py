@@ -3,7 +3,7 @@ import json
 import logging
 import sys
 from pathlib import Path
-from typing import Any, Literal, Optional, Union
+from typing import Any, Literal, Optional, Self, Union
 
 import yaml
 from pydantic import (
@@ -18,7 +18,6 @@ from pydantic_settings import (
     PydanticBaseSettingsSource,
     SettingsConfigDict,
 )
-from typing_extensions import Self
 
 _log = logging.getLogger(__name__)
 
@@ -46,18 +45,18 @@ class UvicornSettings(BaseSettings):
     workers: Union[int, None] = None
 
 
-class LogLevel(str, enum.Enum):
+class LogLevel(enum.StrEnum):
     WARNING = "WARNING"
     INFO = "INFO"
     DEBUG = "DEBUG"
 
 
-class LogFormat(str, enum.Enum):
+class LogFormat(enum.StrEnum):
     TEXT = "text"
     JSON = "json"
 
 
-class AsyncEngine(str, enum.Enum):
+class AsyncEngine(enum.StrEnum):
     LOCAL = "local"
     RQ = "rq"
     RAY = "ray"

@@ -7,12 +7,11 @@ forwards the deprecated `ocr_engine` onto `ocr_preset` - therefore never fired,
 and `ocr_engine` was silently ignored (and never validated) on those endpoints.
 """
 
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Optional, Self
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field, model_validator
-from typing_extensions import Self
 
 from docling_serve.helper_functions import FormDepends
 

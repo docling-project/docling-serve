@@ -3,7 +3,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -80,7 +80,7 @@ def test_queue_wait_recorded_once_before_job_execution(
         for attempt in range(retries + 1):
             enqueued_at = job.enqueued_at
             assert enqueued_at is not None
-            before_work = datetime.now(timezone.utc)
+            before_work = datetime.now(UTC)
             worker.work(burst=True, max_jobs=1)
             job.refresh()
 
