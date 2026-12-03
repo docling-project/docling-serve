@@ -6,20 +6,21 @@ never leak admin configuration: custom presets are exposed by id only, and no
 model repository, engine option, endpoint or credential is included.
 """
 
-import logging
 import sys
-from collections.abc import Callable, Mapping
-from functools import lru_cache
-from typing import Any, Literal
+from collections.abc import Callable
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from docling.datamodel.base_models import OutputFormat
 
-from docling_serve.policy import ServicePolicy, resolve_default_target
+from docling_serve.policy import (
+    PresetRef,
+    ServicePolicy,
+    StagePolicy,
+    resolve_default_target,
+)
 from docling_serve.settings import DoclingServeSettings
-
-_log = logging.getLogger(__name__)
 
 
 class PresetInfo(BaseModel):
@@ -77,99 +78,6 @@ class CapabilitiesResponse(BaseModel):
     features: FeatureCapabilities
 
 
-class _StageSpec(BaseModel):
-    registry: str
-    option: str
-    custom_config_option: str | None = None
-    allow_custom_setting: str | None = None
-    default_setting: str
-    custom_setting: str
-    presets_class: str | None = None
-
-
-# Stage name -> where its presets live in the converter manager and which
-# request options select them. Adding a stage here is enough for the UI to pick
-# it up.
-_STAGES: dict[str, _StageSpec] = {
-    "ocr": _StageSpec(
-        registry="ocr_preset_registry",
-        option="ocr_preset",
-        custom_config_option="ocr_custom_config",
-        allow_custom_setting="allow_custom_ocr_config",
-        default_setting="default_ocr_preset",
-        custom_setting="custom_ocr_presets",
-    ),
-    "layout": _StageSpec(
-        registry="layout_preset_registry",
-        option="layout_preset",
-        custom_config_option="layout_custom_config",
-        allow_custom_setting="allow_custom_layout_config",
-        default_setting="default_layout_preset",
-        custom_setting="custom_layout_presets",
-        presets_class="LayoutObjectDetectionOptions",
-    ),
-    "table_structure": _StageSpec(
-        registry="table_structure_preset_registry",
-        option="table_structure_preset",
-        custom_config_option="table_structure_custom_config",
-        allow_custom_setting="allow_custom_table_structure_config",
-        default_setting="default_table_structure_preset",
-        custom_setting="custom_table_structure_presets",
-    ),
-    "vlm_pipeline": _StageSpec(
-        registry="vlm_preset_registry",
-        option="vlm_pipeline_preset",
-        custom_config_option="vlm_pipeline_custom_config",
-        allow_custom_setting="allow_custom_vlm_config",
-        default_setting="default_vlm_preset",
-        custom_setting="custom_vlm_presets",
-        presets_class="VlmConvertOptions",
-    ),
-    "picture_description": _StageSpec(
-        registry="picture_description_preset_registry",
-        option="picture_description_preset",
-        custom_config_option="picture_description_custom_config",
-        allow_custom_setting="allow_custom_picture_description_config",
-        default_setting="default_picture_description_preset",
-        custom_setting="custom_picture_description_presets",
-        presets_class="PictureDescriptionVlmEngineOptions",
-    ),
-    "picture_classification": _StageSpec(
-        registry="picture_classification_preset_registry",
-        option="picture_classification_preset",
-        custom_config_option="picture_classification_custom_config",
-        allow_custom_setting="allow_custom_picture_classification_config",
-        default_setting="default_picture_classification_preset",
-        custom_setting="custom_picture_classification_presets",
-        presets_class="DocumentPictureClassifierOptions",
-    ),
-    "code_formula": _StageSpec(
-        registry="code_formula_preset_registry",
-        option="code_formula_preset",
-        custom_config_option="code_formula_custom_config",
-        allow_custom_setting="allow_custom_code_formula_config",
-        default_setting="default_code_formula_preset",
-        custom_setting="custom_code_formula_presets",
-        presets_class="CodeFormulaVlmOptions",
-    ),
-    "chart_extraction": _StageSpec(
-        registry="chart_extraction_preset_registry",
-        option="chart_extraction_preset",
-        custom_config_option="chart_extraction_custom_config",
-        allow_custom_setting="allow_custom_chart_extraction_config",
-        default_setting="default_chart_extraction_preset",
-        custom_setting="custom_chart_extraction_presets",
-        presets_class="ChartExtractionVlmEngineOptions",
-    ),
-    "chunking": _StageSpec(
-        registry="chunking_preset_registry",
-        option="chunking_preset",
-        default_setting="default_chunking_preset",
-        custom_setting="custom_chunking_presets",
-    ),
-}
-
-
 def _preset_describer(class_name: str | None) -> Callable[[str], dict[str, str]]:
     """Return a lookup of human-readable name/description for docling presets."""
     if class_name is None:
@@ -196,90 +104,54 @@ def _preset_describer(class_name: str | None) -> Callable[[str], dict[str, str]]
     return describe
 
 
-def _stage_presets(
-    registry: Mapping[str, Mapping[str, Any]],
+def _preset_info(
+    preset_id: str,
+    ref: PresetRef,
     default_preset: str,
-    custom_ids: set[str],
     describe: Callable[[str], dict[str, str]],
-) -> list[PresetInfo]:
-    presets: list[PresetInfo] = []
-    for preset_id, entry in registry.items():
-        if preset_id == "default":
-            presets.append(
-                PresetInfo(
-                    id="default",
-                    name=f"Server default ({default_preset})",
-                    source="default",
-                )
-            )
-            continue
-        # Custom presets carry the admin's configuration, so nothing beyond
-        # their id is exposed. Only docling built-in presets are described.
-        if preset_id in custom_ids:
-            presets.append(PresetInfo(id=preset_id, name=preset_id, source="custom"))
-        elif entry.get("source") == "docling":
-            info = describe(str(entry.get("preset_id", preset_id)))
-            presets.append(
-                PresetInfo(
-                    id=preset_id,
-                    name=info.get("name", preset_id),
-                    description=info.get("description"),
-                    source="docling",
-                )
-            )
-        else:
-            # Built into jobkit without a docling preset (e.g. table structure).
-            presets.append(PresetInfo(id=preset_id, name=preset_id, source="docling"))
-    return presets
-
-
-# Stages that docling-serve validates itself, on top of jobkit's registries.
-_POLICY_ALLOWED: dict[str, Callable[[ServicePolicy], frozenset[str]]] = {
-    "ocr": lambda policy: policy.allowed_ocr_presets,
-}
-
-
-def _build_stages(
-    manager: Any, settings: DoclingServeSettings, policy: ServicePolicy
-) -> dict[str, StageCapabilities]:
-    stages: dict[str, StageCapabilities] = {}
-    for stage_name, spec in _STAGES.items():
-        registry = getattr(manager, spec.registry, None)
-        if registry is None:
-            _log.debug("Converter manager has no %s, skipping.", spec.registry)
-            continue
-        if policy_allowed := _POLICY_ALLOWED.get(stage_name):
-            allowed = policy_allowed(policy)
-            registry = {k: v for k, v in registry.items() if k in allowed}
-        default_preset = str(getattr(settings, spec.default_setting))
-        custom_allowed = spec.allow_custom_setting is not None and bool(
-            getattr(settings, spec.allow_custom_setting, False)
+) -> PresetInfo:
+    if ref.source == "default":
+        return PresetInfo(
+            id=preset_id, name=f"Server default ({default_preset})", source="default"
         )
-        stages[stage_name] = StageCapabilities(
-            option=spec.option,
-            custom_config_option=(
-                spec.custom_config_option if custom_allowed else None
-            ),
-            default=default_preset,
-            presets=_stage_presets(
-                registry,
-                default_preset,
-                set(getattr(settings, spec.custom_setting, {}) or {}),
-                _preset_describer(spec.presets_class),
-            ),
-        )
-    return stages
+    # Only docling built-in presets are described; for custom presets the
+    # policy keeps nothing beyond their id.
+    info = describe(ref.docling_id) if ref.docling_id else {}
+    return PresetInfo(
+        id=preset_id,
+        name=info.get("name", preset_id),
+        description=info.get("description"),
+        source=ref.source,
+    )
 
 
-@lru_cache(maxsize=1)
-def _converter_manager() -> Any:
-    # Constructing the manager only builds the preset and kind registries; no
-    # model is loaded, so this is cheap also on API-only (RQ/Ray) deployments.
-    from docling_jobkit.convert.manager import DoclingConverterManager
+def _stage_capabilities(stage_policy: StagePolicy) -> StageCapabilities:
+    stage = stage_policy.stage
+    describe = _preset_describer(stage.presets_class)
+    return StageCapabilities(
+        option=stage.option,
+        # Only the current field: deprecated ones are not advertised.
+        custom_config_option=(
+            stage.custom_config_options[0]
+            if stage_policy.custom_config_allowed
+            else None
+        ),
+        default=stage_policy.default_preset,
+        presets=[
+            _preset_info(preset_id, ref, stage_policy.default_preset, describe)
+            for preset_id, ref in stage_policy.presets.items()
+        ],
+    )
 
-    from docling_serve.orchestrator_factory import _build_cm_config
 
-    return DoclingConverterManager(_build_cm_config())
+def _build_stages(policy: ServicePolicy) -> dict[str, StageCapabilities]:
+    # A stage that only runs in disallowed pipelines is not advertised.
+    return {
+        name: _stage_capabilities(stage_policy)
+        for name, stage_policy in policy.stages.items()
+        if stage_policy.stage.pipelines is None
+        or stage_policy.stage.pipelines & policy.allowed_pipelines
+    }
 
 
 def _bounded(value: int) -> int | None:
@@ -290,11 +162,8 @@ def build_capabilities(
     settings: DoclingServeSettings,
     policy: ServicePolicy,
     versions: dict[str, str] | None = None,
-    manager: Any = None,
 ) -> CapabilitiesResponse:
-    if manager is None:
-        manager = _converter_manager()
-
+    """Describe the deployment from its policy, so it matches what is enforced."""
     return CapabilitiesResponse(
         # Only package versions: platform details stay behind /version.
         versions=(
@@ -302,7 +171,7 @@ def build_capabilities(
             if versions and settings.show_version_info
             else None
         ),
-        stages=_build_stages(manager, settings, policy),
+        stages=_build_stages(policy),
         sources=sorted(policy.allowed_source_types),
         targets=TargetCapabilities(
             allowed=sorted(policy.allowed_target_types),
@@ -315,10 +184,10 @@ def build_capabilities(
             default=policy.default_pipeline,
         ),
         limits=LimitsCapabilities(
-            max_document_timeout=settings.max_document_timeout,
-            max_images_scale=settings.max_images_scale,
-            max_sources_per_request=settings.max_sources_per_request,
-            max_callbacks_per_request=settings.max_callbacks_per_request,
+            max_document_timeout=policy.max_document_timeout,
+            max_images_scale=policy.max_images_scale,
+            max_sources_per_request=policy.max_sources_per_request,
+            max_callbacks_per_request=policy.max_callbacks_per_request,
             max_num_pages=_bounded(settings.max_num_pages),
             max_file_size=_bounded(settings.max_file_size),
         ),

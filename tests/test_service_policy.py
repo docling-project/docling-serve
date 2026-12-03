@@ -110,7 +110,7 @@ def test_build_service_policy_allows_custom_ocr_presets():
         )
     )
 
-    assert "korean" in policy.allowed_ocr_presets
+    assert "korean" in policy.stages["ocr"].presets
     validate_convert_options(ConvertDocumentsOptions(ocr_preset="korean"), policy)
 
 
@@ -122,7 +122,7 @@ def test_allowed_ocr_presets_keeps_custom_ocr_presets_selectable():
         )
     )
 
-    assert policy.allowed_ocr_presets == {"rapidocr", "korean"}
+    assert set(policy.stages["ocr"].presets) == {"default", "rapidocr", "korean"}
     with pytest.raises(HTTPException, match="ocr_preset 'easyocr' is not allowed"):
         validate_convert_options(ConvertDocumentsOptions(ocr_preset="easyocr"), policy)
 
@@ -273,9 +273,7 @@ def test_capabilities_report_allowed_and_default_pipeline():
         allowed_pipelines=["vlm", "standard"], default_pipeline="vlm"
     )
 
-    capabilities = build_capabilities(
-        settings, build_service_policy(settings), manager=object()
-    )
+    capabilities = build_capabilities(settings, build_service_policy(settings))
 
     assert capabilities.pipelines.allowed == ["standard", "vlm"]
     assert capabilities.pipelines.default == "vlm"
