@@ -24,6 +24,12 @@ from docling.datamodel.base_models import InputFormat
 
 _log = logging.getLogger(__name__)
 
+# Settings renamed in the Ray engine, mapped to their replacement.
+_DEPRECATED_RAY_SETTINGS = {
+    "eng_ray_num_cpus_per_actor": "eng_ray_converter_actor_num_cpus",
+    "eng_ray_memory_limit_per_actor": "eng_ray_converter_actor_memory_request",
+}
+
 
 class UvicornSettings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -132,6 +138,7 @@ class DoclingServeSettings(BaseSettings):
     single_use_results: bool = True
     load_models_at_boot: bool = True
     options_cache_size: int = 2
+    idle_unload_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
     enable_remote_services: bool = False
     allow_external_plugins: bool = False
     allow_custom_vlm_config: bool = False
@@ -146,6 +153,7 @@ class DoclingServeSettings(BaseSettings):
     show_version_info: bool = True
     enable_management_endpoints: bool = False
     debug_error_details: bool = False
+    enable_callbacks: bool = True
 
     api_key: str = ""
 
@@ -153,6 +161,7 @@ class DoclingServeSettings(BaseSettings):
     max_num_pages: int = sys.maxsize
     max_file_size: int = sys.maxsize
     max_sources_per_request: int = 3
+    max_callbacks_per_request: int = 5
 
     # Image export policy
     allowed_image_export_modes: Optional[list[str]] = None  # None = all modes allowed
@@ -355,7 +364,7 @@ class DoclingServeSettings(BaseSettings):
     # TODO: Don't overwrite the default of docling-jobkit. This requires first some restructure in jobkit.
 
     # VLM Pipeline Control
-    default_vlm_preset: str = "granite_docling"
+    default_vlm_preset: str = "granite_docling_v2_500m"
     allowed_vlm_presets: Optional[list[str]] = None
     custom_vlm_presets: dict[str, Any] = Field(default_factory=dict)
     allowed_vlm_engines: Optional[list[str]] = None
@@ -445,6 +454,13 @@ class DoclingServeSettings(BaseSettings):
         Customize settings sources to include YAML/JSON config file support.
         Priority order: init > env > dotenv > yaml_config > file_secret
         """
+        prefix = cls.model_config.get("env_prefix", "")
+        for source in (env_settings, dotenv_settings):
+            seen = getattr(source, "env_vars", None) or {}
+            for old_key, new_key in _DEPRECATED_RAY_SETTINGS.items():
+                if f"{prefix}{old_key}".lower() in seen:
+                    _log.warning("%s is deprecated; use %s instead.", old_key, new_key)
+
         return (
             init_settings,
             env_settings,
@@ -540,11 +556,7 @@ class DoclingServeSettings(BaseSettings):
     @classmethod
     def warn_deprecated_ray_settings(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            deprecated_keys = {
-                "eng_ray_num_cpus_per_actor": "eng_ray_converter_actor_num_cpus",
-                "eng_ray_memory_limit_per_actor": "eng_ray_converter_actor_memory_request",
-            }
-            for old_key, new_key in deprecated_keys.items():
+            for old_key, new_key in _DEPRECATED_RAY_SETTINGS.items():
                 if old_key in data:
                     _log.warning("%s is deprecated; use %s instead.", old_key, new_key)
 
@@ -552,6 +564,9 @@ class DoclingServeSettings(BaseSettings):
 
     @model_validator(mode="after")
     def engine_settings(self) -> Self:
+        if self.idle_unload_seconds > 0 and self.eng_kind != AsyncEngine.LOCAL:
+            raise ValueError("idle_unload_seconds requires the local engine.")
+
         if self.eng_kind == AsyncEngine.RQ:
             if not self.eng_rq_redis_url:
                 raise ValueError("RQ Redis url is required when using the RQ engine.")

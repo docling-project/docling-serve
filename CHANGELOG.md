@@ -1,3 +1,57 @@
+## [v1.41.0](https://github.com/docling-project/docling-serve/releases/tag/v1.41.0) - 2026-12-01
+
+### Feature
+
+* Update deps for Granite-Docling v2 and make it the default VLM preset ([#802](https://github.com/docling-project/docling-serve/issues/802)) ([`4ad9420`](https://github.com/docling-project/docling-serve/commit/4ad9420a5c17266889dac25b78ac54c2b8eacede))
+* **rocm:** Add ROCm 10.1 gfx1151 packaging and container targets ([#769](https://github.com/docling-project/docling-serve/issues/769)) ([`72f3312`](https://github.com/docling-project/docling-serve/commit/72f3312f13eed907ec57f980c434b0eebd8d1b35))
+
+### Fix
+
+* **cli:** Report missing optional versions in --version ([#797](https://github.com/docling-project/docling-serve/issues/797)) ([`0917fbe`](https://github.com/docling-project/docling-serve/commit/0917fbe2f0049d41c9f21c51a97d827e70f64ad7))
+* Require the API key on the /v1/memory management endpoints ([#792](https://github.com/docling-project/docling-serve/issues/792)) ([`538a40a`](https://github.com/docling-project/docling-serve/commit/538a40a6e79a8b1abcd551f35bef865d4b8a07d7))
+* Don't fail /v1/memory/stats on hosts without cgroup v2 ([#791](https://github.com/docling-project/docling-serve/issues/791)) ([`3565550`](https://github.com/docling-project/docling-serve/commit/35655509b6df8312df9c12c51fc7f91ae72de169))
+* **settings:** Warn about the renamed Ray settings given in the environment ([#783](https://github.com/docling-project/docling-serve/issues/783)) ([`ec5dc1f`](https://github.com/docling-project/docling-serve/commit/ec5dc1f8892079f1c380abe3f2e9b010a4460ef8))
+* **otel:** Keep the parent tracestate in the sampling result ([#784](https://github.com/docling-project/docling-serve/issues/784)) ([`e1c626c`](https://github.com/docling-project/docling-serve/commit/e1c626cb39afabe30952847733ff7e8ff5d7fbdb))
+* Correct fallback filename suffix and version response typo ([#789](https://github.com/docling-project/docling-serve/issues/789)) ([`7193956`](https://github.com/docling-project/docling-serve/commit/719395666f6a92f9b65530c7a7456286a03df991))
+* **lifespan:** Invert scratch directory cleanup condition ([#790](https://github.com/docling-project/docling-serve/issues/790)) ([`77b787f`](https://github.com/docling-project/docling-serve/commit/77b787fca49f626db3b95596cba447c43de9e691))
+
+### Documentation
+
+* Document preset, RQ and Ray engine settings missing from configuration.md ([#796](https://github.com/docling-project/docling-serve/issues/796)) ([`cc61caf`](https://github.com/docling-project/docling-serve/commit/cc61caf31a04f5a9cff2788e83210dbe1a1fec92))
+* Document request limits and custom config settings missing from configuration.md ([#793](https://github.com/docling-project/docling-serve/issues/793)) ([`5ee207c`](https://github.com/docling-project/docling-serve/commit/5ee207cade7e1cfdcf03f5231690af6092ed1e80))
+
+### Docling libraries included in this release:
+- docling-core 2.108.0
+- docling-ibm-models 4.0.5
+- docling-jobkit 3.10.0
+- docling-mcp 3.5.1
+- docling-parse 7.28.0
+- docling-serve 1.41.0
+- docling-slim 2.155.0
+
+## [v1.40.0](https://github.com/docling-project/docling-serve/releases/tag/v1.40.0) - 2026-11-26
+
+### Feature
+
+* Unload idle local models and release allocator caches ([#741](https://github.com/docling-project/docling-serve/issues/741)) ([`2cf64e1`](https://github.com/docling-project/docling-serve/commit/2cf64e1e6807efef42e07cbedbbcd80b2ad1468e))
+* Add settings to disable callbacks and limit them per request ([#780](https://github.com/docling-project/docling-serve/issues/780)) ([`46a67e8`](https://github.com/docling-project/docling-serve/commit/46a67e8e295ae3af65b80737b80465e26cd502ea))
+
+### Fix
+
+* Update dependencies ([#782](https://github.com/docling-project/docling-serve/issues/782)) ([`6261380`](https://github.com/docling-project/docling-serve/commit/62613802466365a50720be9f1b4b2da4c49fafa2))
+* Warn when the local engine runs with several workers ([#781](https://github.com/docling-project/docling-serve/issues/781)) ([`98113b5`](https://github.com/docling-project/docling-serve/commit/98113b588915a88609f5c2b14b5f1c04fabf5fd1))
+* **ui:** Bump vite and source-map-js to fix security advisories ([#779](https://github.com/docling-project/docling-serve/issues/779)) ([`3a21c95`](https://github.com/docling-project/docling-serve/commit/3a21c95f031bbbfbcbd8c2183fc36807d20f152e))
+* Make header-to-log propagation stricter ([#778](https://github.com/docling-project/docling-serve/issues/778)) ([`4acdd40`](https://github.com/docling-project/docling-serve/commit/4acdd408acfdf8a142ce2b9a4a423c2fe263da86))
+
+### Docling libraries included in this release:
+- docling-core 2.108.0
+- docling-ibm-models 4.0.4
+- docling-jobkit 3.10.0
+- docling-mcp 3.5.1
+- docling-parse 7.28.0
+- docling-serve 1.40.0
+- docling-slim 2.153.0
+
 ## [v1.39.0](https://github.com/docling-project/docling-serve/releases/tag/v1.39.0) - 2026-11-23
 
 ### Feature
