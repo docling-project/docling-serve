@@ -8,13 +8,12 @@ validation problem and the request fails with an unhandled-exception 500 —
 unlike the JSON-body endpoints, which reject the same payload with a 422.
 """
 
-from typing import Annotated, Optional, Union
+from typing import Annotated, Optional, Self, Union
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, Field, model_validator
-from typing_extensions import Self
 
 from docling_serve.helper_functions import (
     FormDepends,
