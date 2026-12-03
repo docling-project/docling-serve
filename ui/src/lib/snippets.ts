@@ -25,7 +25,8 @@ function formFields(options: Record<string, unknown>): [string, string][] {
 
 export function curlSnippet(request: RequestDescription): string {
   const base = apiBaseUrl();
-  const auth = request.apiKeyRequired ? ["  -H 'X-Api-Key: $DOCLING_SERVE_API_KEY'"] : [];
+  // Double quotes: the shell must expand the variable to the key.
+  const auth = request.apiKeyRequired ? ['  -H "X-Api-Key: $DOCLING_SERVE_API_KEY"'] : [];
 
   if (request.source.kind === "file") {
     const lines = [
