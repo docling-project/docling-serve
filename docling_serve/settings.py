@@ -19,6 +19,8 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from docling_serve.private_ips import normalize_entry
+
 _log = logging.getLogger(__name__)
 
 # Settings renamed in the Ray engine, mapped to their replacement.
@@ -417,6 +419,10 @@ class DoclingServeSettings(BaseSettings):
     # Source / Target Control
     allowed_source_types: Optional[list[str]] = None
     allowed_target_types: Optional[list[str]] = None
+    # IP addresses and CIDR ranges that HTTP sources may be fetched from even
+    # though they are not globally routable (e.g. a MinIO container on a Docker
+    # network). Added to docling-core's DOCLINGCORE_ALLOWED_PRIVATE_IPS.
+    allowed_private_ips: Optional[list[str]] = None
 
     # Pipeline Control
     default_pipeline: str = "standard"
@@ -498,6 +504,7 @@ class DoclingServeSettings(BaseSettings):
         "allowed_chunking_presets",
         "allowed_source_types",
         "allowed_target_types",
+        "allowed_private_ips",
         "allowed_pipelines",
         "allowed_image_export_modes",
         mode="before",
@@ -521,6 +528,23 @@ class DoclingServeSettings(BaseSettings):
             items = [item.strip() for item in v.split(",") if item.strip()]
             return items if items else None
         return None
+
+    @field_validator("allowed_private_ips")
+    @classmethod
+    def validate_allowed_private_ips(
+        cls, v: Optional[list[str]]
+    ) -> Optional[list[str]]:
+        """Reject entries that are not an IP address or a CIDR range, and store
+        the rest in CIDR form (``10.0.0.5`` becomes ``10.0.0.5/32``).
+
+        docling-core skips a malformed entry with a warning at fetch time, so a
+        typo would only show up as a failed download. Failing at startup names
+        the bad entry instead. A range with host bits set (``172.28.5.0/16``) is
+        rejected rather than widened.
+        """
+        if v is None:
+            return None
+        return [normalize_entry(entry) for entry in v]
 
     @field_validator("log_level", mode="before")
     @classmethod
