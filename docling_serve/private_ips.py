@@ -11,8 +11,6 @@ config file).
 import ipaddress
 import logging
 
-from docling_core.utils.settings import settings as docling_core_settings
-
 _log = logging.getLogger(__name__)
 
 _IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
@@ -105,6 +103,11 @@ def apply_allowed_private_ips(entries: list[str] | None) -> list[str]:
     Returns:
         The resulting docling-core allowlist.
     """
+    # Imported here rather than at module level: settings.py imports this
+    # module for normalize_entry, and settings must stay importable without
+    # docling-core (the container image test imports it from a dev-only env).
+    from docling_core.utils.settings import settings as docling_core_settings
+
     merged = list(docling_core_settings.allowed_private_ips)
     present = {_as_network(entry) for entry in merged} - {None}
     for entry in entries or []:
