@@ -499,7 +499,7 @@ def normalize_convert_options(
     # request: include_images defaults to True, so a 422 here would fail requests
     # purely on a default the caller never set.
     if options.image_export_mode == ImageRefMode.PLACEHOLDER:
-        if options.include_images:
+        if options.include_images and not options.do_picture_description:
             updates["include_images"] = False
         if options.include_page_images:
             updates["include_page_images"] = False

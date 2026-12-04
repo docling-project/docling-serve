@@ -83,6 +83,28 @@ def test_normalize_convert_options_placeholder_disables_images():
     assert normalized.include_page_images is False
 
 
+@pytest.mark.parametrize("include_images", [True, False])
+def test_normalize_convert_options_placeholder_preserves_picture_description_images(
+    include_images: bool,
+):
+    policy = build_service_policy(DoclingServeSettings())
+    options = ConvertDocumentsOptions(
+        image_export_mode="placeholder",
+        include_images=include_images,
+        include_page_images=True,
+        do_picture_description=True,
+    )
+    original = options.model_copy(deep=True)
+
+    normalized = normalize_convert_options(options, policy)
+
+    assert normalized.include_images is include_images
+    assert normalized.include_page_images is False
+    assert normalized.do_picture_description is True
+    assert normalized.image_export_mode == "placeholder"
+    assert options == original
+
+
 def test_normalize_convert_options_preserves_images_for_non_placeholder():
     policy = build_service_policy(DoclingServeSettings())
 
