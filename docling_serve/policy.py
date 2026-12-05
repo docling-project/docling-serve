@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any, TypeVar, Union, get_args
+from types import MappingProxyType
+from typing import Annotated, Any, Literal, NoReturn, TypeVar, Union, get_args
 
 from fastapi import HTTPException, status
 from pydantic import BaseModel, Field, create_model
@@ -22,7 +23,6 @@ from docling.datamodel.service.targets import (
     InBodyTarget,
     PresignedUrlTarget,
 )
-from docling.models.factories import get_ocr_factory
 from docling_core.types.doc import ImageRefMode
 from docling_jobkit.connectors.connector_factory import (
     SourceConnectorFactory,
@@ -71,6 +71,110 @@ _ConvertRequestT = TypeVar(
 
 _REMOTE_EXCLUDED_SOURCE_KINDS = frozenset({"local_path"})
 _REMOTE_EXCLUDED_TARGET_KINDS = frozenset({"local_path"})
+_IMAGE_EXPORT_MODES = frozenset(mode.value for mode in ImageRefMode)
+
+
+def _reject(detail: str) -> NoReturn:
+    """Every policy rejection is a 422 carrying a human-readable reason."""
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Stage:
+    """A pipeline stage that requests configure through a preset.
+
+    Request options are named after ``name`` (``<name>_preset``,
+    ``<name>_custom_config``); settings and converter-manager registries after
+    ``key`` (``default_<key>_preset``, ``custom_<key>_presets``,
+    ``allow_custom_<key>_config``, ``<key>_preset_registry``).
+    """
+
+    name: str
+    label: str
+    key: str | None = None
+    custom_config: bool = True
+    # Deprecated request fields that also carry a client-chosen model. They are
+    # gated by the same allow_custom_* setting as the custom config.
+    legacy_custom_options: tuple[str, ...] = ()
+    # docling options class whose get_preset() describes built-in presets.
+    presets_class: str | None = None
+    # Pipelines that run this stage; None when every pipeline may run it.
+    pipelines: frozenset[str] | None = None
+
+    @property
+    def option(self) -> str:
+        return f"{self.name}_preset"
+
+    @property
+    def custom_config_options(self) -> tuple[str, ...]:
+        if not self.custom_config:
+            return ()
+        return (f"{self.name}_custom_config", *self.legacy_custom_options)
+
+    def setting(self, template: str) -> str:
+        return template.format(self.key or self.name)
+
+
+_STANDARD = frozenset({"standard"})
+
+# The single description of the configurable stages: it drives request
+# validation and the stages advertised by /capabilities, so the two cannot
+# drift apart. A new stage only needs an entry here.
+STAGES: tuple[Stage, ...] = (
+    Stage("ocr", "OCR", pipelines=_STANDARD),
+    Stage(
+        "layout",
+        "layout",
+        presets_class="LayoutObjectDetectionOptions",
+        pipelines=_STANDARD,
+    ),
+    Stage("table_structure", "table structure", pipelines=_STANDARD),
+    Stage(
+        "vlm_pipeline",
+        "VLM",
+        key="vlm",
+        legacy_custom_options=("vlm_pipeline_model_local", "vlm_pipeline_model_api"),
+        presets_class="VlmConvertOptions",
+        pipelines=frozenset({"vlm"}),
+    ),
+    Stage(
+        "picture_description",
+        "picture description",
+        legacy_custom_options=("picture_description_local", "picture_description_api"),
+        presets_class="PictureDescriptionVlmEngineOptions",
+    ),
+    Stage(
+        "picture_classification",
+        "picture classification",
+        presets_class="DocumentPictureClassifierOptions",
+    ),
+    Stage("code_formula", "code/formula", presets_class="CodeFormulaVlmOptions"),
+    Stage(
+        "chart_extraction",
+        "chart extraction",
+        presets_class="ChartExtractionVlmEngineOptions",
+    ),
+    Stage("chunking", "chunking", custom_config=False),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PresetRef:
+    """What may be said publicly about a preset: never the admin's config."""
+
+    source: Literal["default", "docling", "custom"]
+    # The docling built-in preset to describe, if any.
+    docling_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class StagePolicy:
+    stage: Stage
+    default_preset: str
+    presets: Mapping[str, PresetRef]
+    custom_config_allowed: bool
 
 
 def validate_source_target_pairing(
@@ -100,13 +204,10 @@ def validate_source_target_pairing(
     # database targets satisfy that requirement.
     if expandable and result_mode not in {"artifacts", "database"}:
         target_kind = target.kind if target is not None else None
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"sources of kind {expandable} can expand into multiple documents "
-                "and require a storage target with artifact result mode; "
-                f"got target kind '{target_kind}'."
-            ),
+        _reject(
+            f"sources of kind {expandable} can expand into multiple documents "
+            "and require a storage target with artifact result mode; "
+            f"got target kind '{target_kind}'."
         )
 
 
@@ -114,15 +215,12 @@ def validate_source_target_pairing(
 class ServicePolicy:
     max_document_timeout: float
     max_images_scale: float
-    allow_external_plugins: bool
-    allowed_ocr_presets: frozenset[str]
+    stages: Mapping[str, StagePolicy]
     allowed_source_types: frozenset[str]
     allowed_target_types: frozenset[str]
     allowed_pipelines: frozenset[str]
     default_pipeline: str
     callbacks_enabled: bool
-    custom_vlm_enabled: bool
-    custom_chart_extraction_enabled: bool
     artifact_storage_enabled: bool
     max_sources_per_request: int
     max_callbacks_per_request: int
@@ -148,35 +246,16 @@ def _configured_types(
     return requested
 
 
-def _artifact_target_models(
-    factory: TargetConnectorFactory,
-) -> dict[str, type[BaseModel]]:
-    """Return registered target kinds with 'artifacts' result mode."""
-    return {
-        kind: model
-        for kind, model in factory.registered_config_types_by_kind.items()
-        if kind not in _REMOTE_EXCLUDED_TARGET_KINDS
-        and factory.result_mode_for_kind(kind) == "artifacts"
-    }
-
-
-def _database_target_models(
-    factory: TargetConnectorFactory,
-) -> dict[str, type[BaseModel]]:
-    """Return registered target kinds with 'database' result mode."""
-    return {
-        kind: model
-        for kind, model in factory.registered_config_types_by_kind.items()
-        if kind not in _REMOTE_EXCLUDED_TARGET_KINDS
-        and factory.result_mode_for_kind(kind) == "database"
-    }
-
-
 def _storage_target_models(
     factory: TargetConnectorFactory,
 ) -> dict[str, type[BaseModel]]:
-    """Return all registered non-local target kinds (artifacts + database)."""
-    return _artifact_target_models(factory) | _database_target_models(factory)
+    """Registered non-local target kinds that store results (artifacts or database)."""
+    return {
+        kind: model
+        for kind, model in factory.registered_config_types_by_kind.items()
+        if kind not in _REMOTE_EXCLUDED_TARGET_KINDS
+        and factory.result_mode_for_kind(kind) in {"artifacts", "database"}
+    }
 
 
 def _closed_union(models: dict[str, type[BaseModel]]) -> Any:
@@ -243,17 +322,69 @@ def build_batch_request_model(
     return model
 
 
-def build_service_policy(settings: DoclingServeSettings) -> ServicePolicy:
-    ocr_factory = get_ocr_factory(
-        allow_external_plugins=settings.allow_external_plugins
+def _preset_ref(
+    preset_id: str, entry: Mapping[str, Any], custom_ids: set[str]
+) -> PresetRef:
+    if preset_id == "default":
+        return PresetRef("default")
+    if preset_id in custom_ids:
+        return PresetRef("custom")
+    if entry.get("source") == "docling":
+        return PresetRef("docling", str(entry.get("preset_id", preset_id)))
+    # Built into jobkit without a docling preset (e.g. table structure).
+    return PresetRef("docling")
+
+
+def _build_stage_policies(
+    settings: DoclingServeSettings, manager: Any
+) -> Mapping[str, StagePolicy]:
+    """Read each stage's presets from the converter manager's registries.
+
+    The registries are what the workers enforce, so validating against them
+    rejects at the API exactly what a worker would reject later. Only preset
+    ids and their origin are kept: custom preset options stay in the manager.
+    """
+    stages: dict[str, StagePolicy] = {}
+    for stage in STAGES:
+        registry: Mapping[str, Mapping[str, Any]] = getattr(
+            manager, stage.setting("{}_preset_registry")
+        )
+        custom_ids = set(getattr(settings, stage.setting("custom_{}_presets")))
+        stages[stage.name] = StagePolicy(
+            stage=stage,
+            default_preset=str(getattr(settings, stage.setting("default_{}_preset"))),
+            presets=MappingProxyType(
+                {
+                    preset_id: _preset_ref(preset_id, entry, custom_ids)
+                    for preset_id, entry in registry.items()
+                }
+            ),
+            custom_config_allowed=stage.custom_config
+            and bool(getattr(settings, stage.setting("allow_custom_{}_config"))),
+        )
+    return MappingProxyType(stages)
+
+
+# jobkit registers a "default" OCR preset alias for its configured default and
+# keeps it registered through any allowed_ocr_presets.
+_DEFAULT_OCR_PRESET_ALIAS = "default"
+
+
+def build_service_policy(
+    settings: DoclingServeSettings, manager: Any = None
+) -> ServicePolicy:
+    """Derive the request policy from the settings.
+
+    ``manager`` is the converter manager whose preset registries define the
+    allowed presets; by default one is built from ``settings``. Building it
+    only fills the registries, no model is loaded.
+    """
+    # Imported here to keep the converter stack off the module import path.
+    from docling_jobkit.convert.manager import (
+        SUPPORTED_PIPELINES,
+        DoclingConverterManager,
     )
-    registered_ocr_presets = {str(kind) for kind in ocr_factory.registered_kind}
-    if settings.allowed_ocr_presets is None:
-        allowed_ocr_presets = registered_ocr_presets
-    else:
-        allowed_ocr_presets = set(settings.allowed_ocr_presets) & registered_ocr_presets
-    # The converter manager registers custom presets after filtering built-in kinds.
-    allowed_ocr_presets |= set(settings.custom_ocr_presets)
+
     source_factory = get_source_connector_factory(settings.allow_external_plugins)
     target_factory = get_target_connector_factory(settings.allow_external_plugins)
     available_source_types = (
@@ -274,10 +405,7 @@ def build_service_policy(settings: DoclingServeSettings) -> ServicePolicy:
         available=available_target_types,
         setting="allowed_target_types",
     )
-    # Only pipelines the converter manager can dispatch. Imported here, like in
-    # capabilities.py, to keep the converter stack off the module import path.
-    from docling_jobkit.convert.manager import SUPPORTED_PIPELINES
-
+    # Only pipelines the converter manager can dispatch.
     supported_pipelines = frozenset(pipeline.value for pipeline in SUPPORTED_PIPELINES)
     allowed_pipelines = _configured_types(
         settings.allowed_pipelines,
@@ -294,33 +422,45 @@ def build_service_policy(settings: DoclingServeSettings) -> ServicePolicy:
             "DOCLING_SERVE_DEFAULT_PIPELINE to one of them."
         )
 
-    # Determine allowed image export modes
-    if settings.allowed_image_export_modes is None:
-        # All modes allowed by default
-        allowed_image_export_modes = {"placeholder", "referenced", "embedded"}
-    else:
-        # Validate that only known modes are specified
-        valid_modes = {"placeholder", "referenced", "embedded"}
-        allowed_image_export_modes = (
-            set(settings.allowed_image_export_modes) & valid_modes
+    # Unknown modes are ignored rather than rejected, as before.
+    allowed_image_export_modes = (
+        _IMAGE_EXPORT_MODES
+        if settings.allowed_image_export_modes is None
+        else frozenset(settings.allowed_image_export_modes) & _IMAGE_EXPORT_MODES
+    )
+
+    # Built last, so the clearer startup errors above are reported first.
+    if manager is None:
+        from docling_serve.orchestrator_factory import _build_cm_config
+
+        manager = DoclingConverterManager(_build_cm_config(settings))
+
+    stages = _build_stage_policies(settings, manager)
+    # A request that omits `ocr_preset` runs the configured default, so the
+    # default must be a preset the deployment accepts. The "default" alias is
+    # always registered, so it does not count.
+    ocr = stages["ocr"]
+    ocr_presets = sorted(set(ocr.presets) - {_DEFAULT_OCR_PRESET_ALIAS})
+    if ocr.default_preset not in ocr_presets:
+        raise ValueError(
+            f"default_ocr_preset {ocr.default_preset!r} is not in "
+            f"allowed_ocr_presets {ocr_presets}; set "
+            "DOCLING_SERVE_DEFAULT_OCR_PRESET to one of them."
         )
 
     return ServicePolicy(
         max_document_timeout=settings.max_document_timeout,
         max_images_scale=settings.max_images_scale,
-        allow_external_plugins=settings.allow_external_plugins,
-        allowed_ocr_presets=frozenset(allowed_ocr_presets),
+        stages=stages,
         allowed_source_types=allowed_source_types,
         allowed_target_types=allowed_target_types,
         allowed_pipelines=allowed_pipelines,
         default_pipeline=settings.default_pipeline,
         callbacks_enabled=settings.enable_callbacks,
-        custom_vlm_enabled=settings.allow_custom_vlm_config,
-        custom_chart_extraction_enabled=settings.allow_custom_chart_extraction_config,
         artifact_storage_enabled=settings.artifact_storage_enabled,
         max_sources_per_request=settings.max_sources_per_request,
         max_callbacks_per_request=settings.max_callbacks_per_request,
-        allowed_image_export_modes=frozenset(allowed_image_export_modes),
+        allowed_image_export_modes=allowed_image_export_modes,
         source_factory=source_factory,
         target_factory=target_factory,
     )
@@ -364,6 +504,17 @@ def normalize_convert_options(
         if options.include_page_images:
             updates["include_page_images"] = False
 
+    # The request model hard-codes ocr_preset="auto", so an omitted preset would
+    # reach the converter as "auto" and bypass default_ocr_preset (or fail, when
+    # the allowlist excludes "auto"). Send jobkit's "default" alias instead.
+    # Leave it alone when ocr_custom_config is set: there "auto" means "use the
+    # custom config", and any other preset is rejected by the request model.
+    if (
+        not {"ocr_preset", "ocr_engine"} & options.model_fields_set
+        and not options.ocr_custom_config
+    ):
+        updates["ocr_preset"] = _DEFAULT_OCR_PRESET_ALIAS
+
     if not updates:
         return options
     return options.model_copy(update=updates, deep=True)
@@ -378,51 +529,52 @@ def normalize_request(
     )
 
 
+def _check_stages(options: ConvertDocumentsOptions, policy: ServicePolicy) -> None:
+    # The converter manager enforces the same rules, but only once a worker
+    # picks the task up, so a rejected request would be accepted and then fail
+    # as an opaque internal error. Reject it here instead.
+    for stage_policy in policy.stages.values():
+        stage = stage_policy.stage
+        preset = getattr(options, stage.option, None)
+        if preset is not None and preset not in stage_policy.presets:
+            _reject(
+                f"{stage.option} '{preset}' is not allowed. "
+                f"Allowed values: {sorted(stage_policy.presets)}."
+            )
+        if stage_policy.custom_config_allowed:
+            continue
+        for option in stage.custom_config_options:
+            if getattr(options, option, None):
+                _reject(
+                    f"Custom {stage.label} configuration ({option}) is disabled "
+                    f"by server policy. Use {stage.option} or ask your "
+                    "administrator to enable it."
+                )
+
+
 def validate_convert_options(
     options: ConvertDocumentsOptions, policy: ServicePolicy
 ) -> None:
     if options.document_timeout is not None:
         if options.document_timeout <= 0:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="document_timeout must be greater than 0.",
-            )
+            _reject("document_timeout must be greater than 0.")
         if options.document_timeout > policy.max_document_timeout:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=(
-                    "document_timeout exceeds the configured maximum "
-                    f"of {policy.max_document_timeout} seconds."
-                ),
+            _reject(
+                "document_timeout exceeds the configured maximum "
+                f"of {policy.max_document_timeout} seconds."
             )
     if options.images_scale > policy.max_images_scale:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                "images_scale exceeds the configured maximum "
-                f"of {policy.max_images_scale}."
-            ),
-        )
-
-    if options.ocr_preset not in policy.allowed_ocr_presets:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"ocr_preset '{options.ocr_preset}' is not allowed. "
-                f"Allowed values: {sorted(policy.allowed_ocr_presets)}."
-            ),
+        _reject(
+            f"images_scale exceeds the configured maximum of {policy.max_images_scale}."
         )
 
     image_export_mode = getattr(
         options.image_export_mode, "value", options.image_export_mode
     )
     if image_export_mode not in policy.allowed_image_export_modes:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"image_export_mode '{image_export_mode}' is not allowed. "
-                f"Allowed values: {sorted(policy.allowed_image_export_modes)}."
-            ),
+        _reject(
+            f"image_export_mode '{image_export_mode}' is not allowed. "
+            f"Allowed values: {sorted(policy.allowed_image_export_modes)}."
         )
 
     # An unset pipeline resolves to the default, which is always allowed.
@@ -430,41 +582,20 @@ def validate_convert_options(
         options.pipeline is not None
         and options.pipeline.value not in policy.allowed_pipelines
     ):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"pipeline '{options.pipeline.value}' is not allowed. "
-                f"Allowed values: {sorted(policy.allowed_pipelines)}."
-            ),
+        _reject(
+            f"pipeline '{options.pipeline.value}' is not allowed. "
+            f"Allowed values: {sorted(policy.allowed_pipelines)}."
         )
 
-    if options.vlm_pipeline_custom_config and not policy.custom_vlm_enabled:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Custom VLM configuration is disabled by server policy.",
-        )
-
-    if (
-        options.chart_extraction_custom_config
-        and not policy.custom_chart_extraction_enabled
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Custom chart extraction configuration is disabled by server policy.",
-        )
+    _check_stages(options, policy)
 
 
 def validate_target_kind(target_kind: str, policy: ServicePolicy) -> None:
-    if target_kind in policy.allowed_target_types:
-        return
-
-    raise HTTPException(
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        detail=(
+    if target_kind not in policy.allowed_target_types:
+        _reject(
             f"target kind '{target_kind}' is not allowed. "
             f"Allowed values: {sorted(policy.allowed_target_types)}."
-        ),
-    )
+        )
 
 
 def validate_source_kinds(
@@ -477,12 +608,9 @@ def validate_source_kinds(
         if source.kind in skip_kinds:
             continue
         if source.kind not in policy.allowed_source_types:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=(
-                    f"source kind '{source.kind}' is not allowed. "
-                    f"Allowed values: {sorted(policy.allowed_source_types)}."
-                ),
+            _reject(
+                f"source kind '{source.kind}' is not allowed. "
+                f"Allowed values: {sorted(policy.allowed_source_types)}."
             )
 
 
@@ -496,87 +624,71 @@ def validate_callbacks(callbacks: Sequence[Any] | None, policy: ServicePolicy) -
     if not callbacks:
         return
     if not policy.callbacks_enabled:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Callbacks are disabled by server policy.",
-        )
+        _reject("Callbacks are disabled by server policy.")
     if len(callbacks) > policy.max_callbacks_per_request:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Too many callbacks: {len(callbacks)} exceeds the "
-                f"maximum of {policy.max_callbacks_per_request}."
-            ),
+        _reject(
+            f"Too many callbacks: {len(callbacks)} exceeds the "
+            f"maximum of {policy.max_callbacks_per_request}."
+        )
+
+
+def _validate_common(
+    options: ConvertDocumentsOptions,
+    sources: Sequence[Any],
+    callbacks: Sequence[Any] | None,
+    policy: ServicePolicy,
+    *,
+    skip_source_kinds: frozenset[str] = frozenset(),
+) -> None:
+    """Checks shared by the convert, batch and chunk requests."""
+    validate_convert_options(options, policy)
+    validate_source_kinds(sources, policy, skip_kinds=skip_source_kinds)
+    validate_callbacks(callbacks, policy)
+    if len(sources) > policy.max_sources_per_request:
+        _reject(
+            f"Too many sources: {len(sources)} exceeds the "
+            f"maximum of {policy.max_sources_per_request}."
+        )
+
+
+def _validate_presigned_target(target: Any, policy: ServicePolicy) -> None:
+    if isinstance(target, PresignedUrlTarget) and not policy.artifact_storage_enabled:
+        _reject(
+            "Presigned URL target requires artifact storage to be configured "
+            "and enabled on the server."
         )
 
 
 def validate_convert_request(
     request: ConvertSourcesRequest, policy: ServicePolicy
 ) -> None:
-    validate_convert_options(request.options, policy)
     # Inline kinds (file, http) are intrinsic to the convert/chunk endpoint
     # schemas and must always be accepted there; allowed_source_types governs
     # storage connectors on the batch endpoint.
-    validate_source_kinds(request.sources, policy, skip_kinds=_INLINE_SOURCE_KINDS)
+    _validate_common(
+        request.options,
+        request.sources,
+        request.callbacks,
+        policy,
+        skip_source_kinds=_INLINE_SOURCE_KINDS,
+    )
     validate_target_kind(request.target.kind, policy)
-
-    validate_callbacks(request.callbacks, policy)
-
-    if len(request.sources) > policy.max_sources_per_request:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Too many sources: {len(request.sources)} exceeds the "
-                f"maximum of {policy.max_sources_per_request}."
-            ),
-        )
-
-    if isinstance(request.target, PresignedUrlTarget):
-        if not policy.artifact_storage_enabled:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=(
-                    "Presigned URL target requires artifact storage to be configured "
-                    "and enabled on the server."
-                ),
-            )
-
+    _validate_presigned_target(request.target, policy)
     validate_source_target_pairing(request.sources, request.target, policy)
 
 
 def validate_batch_convert_request(
     request: BatchConvertSourcesRequest, policy: ServicePolicy
 ) -> None:
-    validate_convert_options(request.options, policy)
-    validate_source_kinds(request.sources, policy)
-
-    validate_callbacks(request.callbacks, policy)
-
-    if len(request.sources) > policy.max_sources_per_request:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Too many sources: {len(request.sources)} exceeds the "
-                f"maximum of {policy.max_sources_per_request}."
-            ),
-        )
+    _validate_common(request.options, request.sources, request.callbacks, policy)
 
     # Resolve the effective target list: `targets` takes precedence over the
     # singular `target` convenience field; fall back to a single-item list.
     effective_targets: list[Any] = request.targets or (
         [request.target] if request.target is not None else []
     )
-
     for t in effective_targets:
-        if isinstance(t, PresignedUrlTarget):
-            if not policy.artifact_storage_enabled:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=(
-                        "Presigned URL target requires artifact storage to be configured "
-                        "and enabled on the server."
-                    ),
-                )
+        _validate_presigned_target(t, policy)
 
     # `[None]` when no target was given: both fields are optional here, and an
     # expandable source still needs a storage target it can fan out into.
@@ -589,25 +701,14 @@ def validate_batch_convert_request(
 def validate_chunk_request(
     request: BaseChunkDocumentsRequest, policy: ServicePolicy
 ) -> None:
-    validate_convert_options(request.convert_options, policy)
-    validate_source_kinds(request.sources, policy, skip_kinds=_INLINE_SOURCE_KINDS)
+    _validate_common(
+        request.convert_options,
+        request.sources,
+        request.callbacks,
+        policy,
+        skip_source_kinds=_INLINE_SOURCE_KINDS,
+    )
     validate_target_kind(request.target.kind, policy)
-
-    validate_callbacks(request.callbacks, policy)
-
-    if len(request.sources) > policy.max_sources_per_request:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Too many sources: {len(request.sources)} exceeds the "
-                f"maximum of {policy.max_sources_per_request}."
-            ),
-        )
-
     if isinstance(request.target, PresignedUrlTarget):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="presigned_url target is not supported for chunk endpoints.",
-        )
-
+        _reject("presigned_url target is not supported for chunk endpoints.")
     validate_source_target_pairing(request.sources, request.target, policy)

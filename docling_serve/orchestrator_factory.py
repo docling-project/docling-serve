@@ -3,89 +3,95 @@ from functools import lru_cache
 
 from docling_jobkit.orchestrators.base_orchestrator import BaseOrchestrator
 
-from docling_serve.settings import AsyncEngine, docling_serve_settings
+from docling_serve.settings import (
+    AsyncEngine,
+    DoclingServeSettings,
+    docling_serve_settings,
+)
 from docling_serve.storage import get_scratch
 
 _log = logging.getLogger(__name__)
 
 
-def _build_cm_config():
+def _build_cm_config(settings: DoclingServeSettings | None = None):
     from docling.datamodel.pipeline_options import ProcessingPipeline
     from docling_jobkit.convert.manager import DoclingConverterManagerConfig
 
+    settings = settings or docling_serve_settings
+
     return DoclingConverterManagerConfig(
-        artifacts_path=docling_serve_settings.artifacts_path,
-        options_cache_size=docling_serve_settings.options_cache_size,
-        enable_remote_services=docling_serve_settings.enable_remote_services,
-        allow_external_plugins=docling_serve_settings.allow_external_plugins,
-        max_num_pages=docling_serve_settings.max_num_pages,
-        max_file_size=docling_serve_settings.max_file_size,
-        queue_max_size=docling_serve_settings.queue_max_size,
-        ocr_batch_size=docling_serve_settings.ocr_batch_size,
-        layout_batch_size=docling_serve_settings.layout_batch_size,
-        table_batch_size=docling_serve_settings.table_batch_size,
-        batch_polling_interval_seconds=docling_serve_settings.batch_polling_interval_seconds,
+        artifacts_path=settings.artifacts_path,
+        options_cache_size=settings.options_cache_size,
+        enable_remote_services=settings.enable_remote_services,
+        allow_external_plugins=settings.allow_external_plugins,
+        max_num_pages=settings.max_num_pages,
+        max_file_size=settings.max_file_size,
+        queue_max_size=settings.queue_max_size,
+        ocr_batch_size=settings.ocr_batch_size,
+        layout_batch_size=settings.layout_batch_size,
+        table_batch_size=settings.table_batch_size,
+        batch_polling_interval_seconds=settings.batch_polling_interval_seconds,
         # Pipeline Control
-        default_pipeline=ProcessingPipeline(docling_serve_settings.default_pipeline),
+        default_pipeline=ProcessingPipeline(settings.default_pipeline),
         allowed_pipelines=(
-            [ProcessingPipeline(p) for p in docling_serve_settings.allowed_pipelines]
-            if docling_serve_settings.allowed_pipelines is not None
+            [ProcessingPipeline(p) for p in settings.allowed_pipelines]
+            if settings.allowed_pipelines is not None
             else None
         ),
         # VLM Pipeline Control
-        default_vlm_preset=docling_serve_settings.default_vlm_preset,
-        allowed_vlm_presets=docling_serve_settings.allowed_vlm_presets,
-        custom_vlm_presets=docling_serve_settings.custom_vlm_presets,
-        allowed_vlm_engines=docling_serve_settings.allowed_vlm_engines,
-        allow_custom_vlm_config=docling_serve_settings.allow_custom_vlm_config,
+        default_vlm_preset=settings.default_vlm_preset,
+        allowed_vlm_presets=settings.allowed_vlm_presets,
+        custom_vlm_presets=settings.custom_vlm_presets,
+        allowed_vlm_engines=settings.allowed_vlm_engines,
+        allow_custom_vlm_config=settings.allow_custom_vlm_config,
         # Picture Description Control
-        default_picture_description_preset=docling_serve_settings.default_picture_description_preset,
-        allowed_picture_description_presets=docling_serve_settings.allowed_picture_description_presets,
-        custom_picture_description_presets=docling_serve_settings.custom_picture_description_presets,
-        allowed_picture_description_engines=docling_serve_settings.allowed_picture_description_engines,
-        allow_custom_picture_description_config=docling_serve_settings.allow_custom_picture_description_config,
+        default_picture_description_preset=settings.default_picture_description_preset,
+        allowed_picture_description_presets=settings.allowed_picture_description_presets,
+        custom_picture_description_presets=settings.custom_picture_description_presets,
+        allowed_picture_description_engines=settings.allowed_picture_description_engines,
+        allow_custom_picture_description_config=settings.allow_custom_picture_description_config,
         # Code/Formula Control
-        default_code_formula_preset=docling_serve_settings.default_code_formula_preset,
-        allowed_code_formula_presets=docling_serve_settings.allowed_code_formula_presets,
-        custom_code_formula_presets=docling_serve_settings.custom_code_formula_presets,
-        allowed_code_formula_engines=docling_serve_settings.allowed_code_formula_engines,
-        allow_custom_code_formula_config=docling_serve_settings.allow_custom_code_formula_config,
+        default_code_formula_preset=settings.default_code_formula_preset,
+        allowed_code_formula_presets=settings.allowed_code_formula_presets,
+        custom_code_formula_presets=settings.custom_code_formula_presets,
+        allowed_code_formula_engines=settings.allowed_code_formula_engines,
+        allow_custom_code_formula_config=settings.allow_custom_code_formula_config,
         # Chart Extraction Control
-        default_chart_extraction_preset=docling_serve_settings.default_chart_extraction_preset,
-        allowed_chart_extraction_presets=docling_serve_settings.allowed_chart_extraction_presets,
-        custom_chart_extraction_presets=docling_serve_settings.custom_chart_extraction_presets,
-        allowed_chart_extraction_engines=docling_serve_settings.allowed_chart_extraction_engines,
-        allow_custom_chart_extraction_config=docling_serve_settings.allow_custom_chart_extraction_config,
+        default_chart_extraction_preset=settings.default_chart_extraction_preset,
+        allowed_chart_extraction_presets=settings.allowed_chart_extraction_presets,
+        custom_chart_extraction_presets=settings.custom_chart_extraction_presets,
+        allowed_chart_extraction_engines=settings.allowed_chart_extraction_engines,
+        allow_custom_chart_extraction_config=settings.allow_custom_chart_extraction_config,
         # Picture Classification Control
-        default_picture_classification_preset=docling_serve_settings.default_picture_classification_preset,
-        allowed_picture_classification_presets=docling_serve_settings.allowed_picture_classification_presets,
-        custom_picture_classification_presets=docling_serve_settings.custom_picture_classification_presets,
-        allow_custom_picture_classification_config=docling_serve_settings.allow_custom_picture_classification_config,
+        default_picture_classification_preset=settings.default_picture_classification_preset,
+        allowed_picture_classification_presets=settings.allowed_picture_classification_presets,
+        custom_picture_classification_presets=settings.custom_picture_classification_presets,
+        allow_custom_picture_classification_config=settings.allow_custom_picture_classification_config,
         # Table Structure Control
-        default_table_structure_kind=docling_serve_settings.default_table_structure_kind,
-        allowed_table_structure_kinds=docling_serve_settings.allowed_table_structure_kinds,
-        default_table_structure_preset=docling_serve_settings.default_table_structure_preset,
-        allowed_table_structure_presets=docling_serve_settings.allowed_table_structure_presets,
-        custom_table_structure_presets=docling_serve_settings.custom_table_structure_presets,
-        allow_custom_table_structure_config=docling_serve_settings.allow_custom_table_structure_config,
+        default_table_structure_kind=settings.default_table_structure_kind,
+        allowed_table_structure_kinds=settings.allowed_table_structure_kinds,
+        default_table_structure_preset=settings.default_table_structure_preset,
+        allowed_table_structure_presets=settings.allowed_table_structure_presets,
+        custom_table_structure_presets=settings.custom_table_structure_presets,
+        allow_custom_table_structure_config=settings.allow_custom_table_structure_config,
         # Layout Control
-        default_layout_kind=docling_serve_settings.default_layout_kind,
-        allowed_layout_kinds=docling_serve_settings.allowed_layout_kinds,
-        default_layout_preset=docling_serve_settings.default_layout_preset,
-        allowed_layout_presets=docling_serve_settings.allowed_layout_presets,
-        custom_layout_presets=docling_serve_settings.custom_layout_presets,
-        allow_custom_layout_config=docling_serve_settings.allow_custom_layout_config,
+        default_layout_kind=settings.default_layout_kind,
+        allowed_layout_kinds=settings.allowed_layout_kinds,
+        default_layout_preset=settings.default_layout_preset,
+        allowed_layout_presets=settings.allowed_layout_presets,
+        custom_layout_presets=settings.custom_layout_presets,
+        allow_custom_layout_config=settings.allow_custom_layout_config,
         # OCR Control
-        default_ocr_preset=docling_serve_settings.default_ocr_preset,
-        default_ocr_kind=docling_serve_settings.default_ocr_kind,
-        allowed_ocr_presets=docling_serve_settings.allowed_ocr_presets,
-        custom_ocr_presets=docling_serve_settings.custom_ocr_presets,
-        allowed_ocr_kinds=docling_serve_settings.allowed_ocr_kinds,
-        allow_custom_ocr_config=docling_serve_settings.allow_custom_ocr_config,
+        default_ocr_preset=settings.default_ocr_preset,
+        default_ocr_kind=settings.default_ocr_kind,
+        allowed_ocr_presets=settings.allowed_ocr_presets,
+        custom_ocr_presets=settings.custom_ocr_presets,
+        allowed_ocr_kinds=settings.allowed_ocr_kinds,
+        allow_custom_ocr_config=settings.allow_custom_ocr_config,
         # Chunking Control
-        default_chunking_preset=docling_serve_settings.default_chunking_preset,
-        allowed_chunking_presets=docling_serve_settings.allowed_chunking_presets,
-        custom_chunking_presets=docling_serve_settings.custom_chunking_presets,
+        default_chunking_preset=settings.default_chunking_preset,
+        allowed_chunking_presets=settings.allowed_chunking_presets,
+        custom_chunking_presets=settings.custom_chunking_presets,
     )
 
 

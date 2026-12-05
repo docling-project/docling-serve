@@ -1,7 +1,7 @@
 """Instrumented RQ worker with OpenTelemetry tracing support."""
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from opentelemetry import metrics, trace
@@ -68,9 +68,7 @@ class InstrumentedRQWorker(CustomRQWorker):
         """
         if job.enqueued_at is not None:
             self.queue_wait_duration.record(
-                max(
-                    0.0, (datetime.now(timezone.utc) - job.enqueued_at).total_seconds()
-                ),
+                max(0.0, (datetime.now(UTC) - job.enqueued_at).total_seconds()),
                 attributes={"rq.queue.name": queue.name},
             )
 

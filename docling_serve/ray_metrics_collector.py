@@ -215,7 +215,7 @@ class RaySnapshotRefresher:
                     await asyncio.wait_for(
                         self._stop_event.wait(), timeout=self.interval
                     )
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     pass
         finally:
             await self._release_leadership(manager)

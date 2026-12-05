@@ -91,9 +91,9 @@ async def debug_redis_state():  # noqa: C901
             print("  Heartbeat: NOT FOUND")
             print("  Status: ⚠️  UNKNOWN (dispatcher may not be running)")
         else:
-            heartbeat_time = datetime.datetime.now(
-                datetime.timezone.utc
-            ) - datetime.timedelta(seconds=heartbeat_age)
+            heartbeat_time = datetime.datetime.now(datetime.UTC) - datetime.timedelta(
+                seconds=heartbeat_age
+            )
             print(
                 f"  Heartbeat: {heartbeat_time.strftime('%Y-%m-%d %H:%M:%S')} UTC ({heartbeat_age:.1f}s ago)"
             )
@@ -203,7 +203,7 @@ async def debug_redis_state():  # noqa: C901
                     )
                     if processing_state:
                         dispatched_at = float(processing_state.get("dispatched_at", 0))
-                        now = datetime.datetime.now(datetime.timezone.utc).timestamp()
+                        now = datetime.datetime.now(datetime.UTC).timestamp()
                         dispatched_ago = int(now - dispatched_at)
 
                         processing_started = processing_state.get(

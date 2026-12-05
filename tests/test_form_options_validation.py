@@ -8,13 +8,12 @@ validation problem and the request fails with an unhandled-exception 500 —
 unlike the JSON-body endpoints, which reject the same payload with a 422.
 """
 
-from typing import Annotated, Optional, Union
+from typing import Annotated, Optional, Self, Union
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, Field, model_validator
-from typing_extensions import Self
 
 from docling_serve.helper_functions import (
     FormDepends,
@@ -185,6 +184,80 @@ def test_unparsable_callback_raises_a_validation_error():
 
     with pytest.raises(RequestValidationError) as excinfo:
         parse_callback_item("not a url")
+
+    (error,) = excinfo.value.errors()
+    assert error["loc"] == ("body", "callbacks")
+
+
+def test_callback_object_reports_the_field_that_failed():
+    """A JSON object is not retried as a URL, so its own errors survive."""
+    from fastapi.exceptions import RequestValidationError
+
+    with pytest.raises(RequestValidationError) as excinfo:
+        parse_callback_item('{"url": "not-a-url"}')
+
+    (error,) = excinfo.value.errors()
+    assert error["loc"] == ("body", "callbacks", "url")
+    assert error["input"] == "not-a-url"
+
+
+def test_callback_object_with_a_valid_url_reports_the_other_field():
+    """The URL here is fine; blaming it would point at the wrong field."""
+    from fastapi.exceptions import RequestValidationError
+
+    with pytest.raises(RequestValidationError) as excinfo:
+        parse_callback_item('{"url": "https://hook.example.com/done", "headers": 5}')
+
+    (error,) = excinfo.value.errors()
+    assert error["loc"] == ("body", "callbacks", "headers")
+    assert error["input"] == 5
+
+
+def test_callback_object_missing_url_is_reported_as_missing():
+    from fastapi.exceptions import RequestValidationError
+
+    with pytest.raises(RequestValidationError) as excinfo:
+        parse_callback_item('{"headers": {"x": "y"}}')
+
+    (error,) = excinfo.value.errors()
+    assert error["loc"] == ("body", "callbacks", "url")
+    assert error["type"] == "missing"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://hook.example.com/done",
+        '{"url": "https://hook.example.com/done"}',
+        '  {"url": "https://hook.example.com/done"}  ',
+    ],
+)
+def test_callback_accepts_both_documented_forms(value):
+    assert str(parse_callback_item(value).url) == "https://hook.example.com/done"
+
+
+def test_callback_json_scalar_is_still_treated_as_a_url():
+    """Only an object is the full form; a JSON scalar stays on the URL path."""
+    from fastapi.exceptions import RequestValidationError
+
+    with pytest.raises(RequestValidationError) as excinfo:
+        parse_callback_item("12345")
+
+    (error,) = excinfo.value.errors()
+    assert error["loc"] == ("body", "callbacks")
+
+
+def test_deeply_nested_callback_value_is_a_validation_error():
+    """Deciding on pydantic's error types keeps this off any recursive decoder.
+
+    ``json.loads("[" * 200000)`` raises ``RecursionError``, which is not a
+    ``ValueError``, so pre-decoding the string here would turn this request
+    into a 500. Pydantic reports it as ``json_invalid`` instead.
+    """
+    from fastapi.exceptions import RequestValidationError
+
+    with pytest.raises(RequestValidationError) as excinfo:
+        parse_callback_item("[" * 200_000)
 
     (error,) = excinfo.value.errors()
     assert error["loc"] == ("body", "callbacks")
