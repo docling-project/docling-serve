@@ -66,10 +66,13 @@ from docling.datamodel.service.responses import (
     ChunkDocumentResponse,
     ClearResponse,
     ConvertDocumentResponse,
+    FailureCategory,
+    FailurePhase,
     HealthCheckResponse,
     MessageKind,
     PresignedUrlConvertDocumentResponse,
     PresignedUrlConvertResponse,
+    PublicFailureInfo,
     ReadinessResponse,
     TaskFailureResult,
     TaskStatusResponse,
@@ -750,6 +753,22 @@ def create_app():  # noqa: C901
             if elapsed_time > docling_serve_settings.max_sync_wait:
                 return False
 
+    def _task_failure_info(task: Task) -> PublicFailureInfo:
+        """Public failure of a failed task, built from error_message if unset.
+
+        The local and RQ engines record only error_message, which is already
+        sanitized. The engine did not classify that failure, so the category
+        is UNKNOWN and retryable is False because nothing says otherwise.
+        """
+        if task.failure is not None:
+            return task.failure
+        return PublicFailureInfo(
+            category=FailureCategory.UNKNOWN,
+            message=task.error_message or "The conversion task failed.",
+            retryable=False,
+            phase=FailurePhase.EXECUTION,
+        )
+
     async def _sync_task_result(
         orchestrator: BaseOrchestrator, task_id: str
     ) -> DoclingTaskResult:
@@ -762,12 +781,9 @@ def create_app():  # noqa: C901
             return outcome
         task = await orchestrator.task_status(task_id=task_id)
         if task.task_status == TaskStatus.FAILURE:
-            detail = (
-                task.failure.message
-                if task.failure is not None
-                else (task.error_message or "The conversion task failed.")
+            raise HTTPException(
+                status_code=500, detail=_task_failure_info(task).message
             )
-            raise HTTPException(status_code=500, detail=detail)
         raise HTTPException(
             status_code=404,
             detail="Task result not found. Please wait for a completion status.",
@@ -1698,6 +1714,10 @@ def create_app():  # noqa: C901
             task = await orchestrator.task_status(task_id=task_id)
             _assert_task_tenant(task, tenant_id)
             outcome = await orchestrator.task_outcome(task_id=task_id)
+            if outcome is None and task.task_status == TaskStatus.FAILURE:
+                # A task that failed without a stored outcome has no result to
+                # wait for; report the failure, not "result not found".
+                return TaskFailureResult(failure=_task_failure_info(task))
             if outcome is None:
                 raise HTTPException(
                     status_code=404,
