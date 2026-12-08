@@ -89,6 +89,16 @@ def callback(
     )
 
 
+def _startup_message(server_type: str, encoding: str) -> str:
+    """Startup line; the rocket is left out when the console encoding can't show it."""
+    message = f"Starting {server_type} server"
+    try:
+        "🚀".encode(encoding)
+    except (UnicodeEncodeError, LookupError):
+        return message
+    return f"{message} 🚀"
+
+
 def _run(
     *,
     command: str,
@@ -98,7 +108,7 @@ def _run(
 ) -> None:
     server_type = "development" if command == "dev" else "production"
 
-    console.print(f"Starting {server_type} server 🚀")
+    console.print(_startup_message(server_type, console.encoding))
 
     multiple_workers = (
         uvicorn_settings.workers is not None and uvicorn_settings.workers > 1

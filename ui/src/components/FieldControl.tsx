@@ -113,20 +113,7 @@ function FieldInput({ id, field, value, onChange }: Props & { id: string }) {
         <Input id={id} value={value == null ? "" : String(value)} onChange={(e) => onChange(e.target.value)} />
       );
     case "string-list":
-      return (
-        <Input
-          id={id}
-          placeholder="Comma separated"
-          value={asArray(value).join(", ")}
-          onChange={(event) => {
-            const items = event.target.value
-              .split(",")
-              .map((item) => item.trim())
-              .filter(Boolean);
-            onChange(items.length > 0 ? items : field.nullable ? null : []);
-          }}
-        />
-      );
+      return <StringListInput id={id} field={field} value={value} onChange={onChange} />;
     case "range":
       return <RangeInput id={id} value={asArray(value)} onChange={onChange} />;
     default:
@@ -209,6 +196,38 @@ function RangeInput({
   );
 }
 
+function splitList(text: string): string[] {
+  return text
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function StringListInput({ id, field, value, onChange }: Props & { id: string }) {
+  // The typed text is kept as is: rebuilding it from the parsed items would
+  // drop a trailing comma at once, so a second item could never be typed.
+  const [text, setText] = useState(() => asArray(value).join(", "));
+
+  // Follow values set from outside (Reset, saved options).
+  useEffect(() => {
+    const items = asArray(value).map(String);
+    setText((current) => (splitList(current).join(",") === items.join(",") ? current : items.join(", ")));
+  }, [value]);
+
+  return (
+    <Input
+      id={id}
+      placeholder="Comma separated"
+      value={text}
+      onChange={(event) => {
+        setText(event.target.value);
+        const items = splitList(event.target.value);
+        onChange(items.length > 0 ? items : field.nullable ? null : []);
+      }}
+    />
+  );
+}
+
 function JsonInput({
   id,
   value,
@@ -221,8 +240,12 @@ function JsonInput({
   const [text, setText] = useState(() => (value == null ? "" : JSON.stringify(value, null, 2)));
   const [error, setError] = useState<string | null>(null);
 
+  // Follow values set from outside (Reset, saved options). Keep the typed
+  // text while it still parses to the current value.
   useEffect(() => {
-    if (value == null) setText("");
+    if (sameJson(text, value)) return;
+    setText(value == null ? "" : JSON.stringify(value, null, 2));
+    setError(null);
   }, [value]);
 
   return (
@@ -251,4 +274,13 @@ function JsonInput({
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>
   );
+}
+
+function sameJson(text: string, value: unknown): boolean {
+  if (text.trim() === "") return value == null;
+  try {
+    return JSON.stringify(JSON.parse(text)) === JSON.stringify(value);
+  } catch {
+    return false;
+  }
 }

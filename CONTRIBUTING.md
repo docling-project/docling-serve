@@ -9,7 +9,7 @@ A good way to familiarize yourself with the codebase and contribution process is
 to look for and tackle low-hanging fruit in the [issue tracker](https://github.com/docling-project/docling-serve/issues).
 Before embarking on a more ambitious contribution, please quickly [get in touch](#communication) with us.
 
-For general questions or support requests, please refer to the [discussion section](https://github.com/docling-project/docling-serve/discussions).
+For general questions or support requests, please refer to the [discussion section](https://github.com/docling-project/docling/discussions).
 
 **Note: We appreciate your effort, and want to avoid a situation where a contribution
 requires extensive rework (by you or by us), sits in backlog for a long time, or
@@ -34,6 +34,17 @@ review to indicate acceptance. A change requires LGTMs from two of the
 maintainers of each component affected.
 
 For a list of the maintainers, see the [MAINTAINERS.md](MAINTAINERS.md) page.
+
+### AI-assisted contributions
+
+You can use AI coding agents to prepare a contribution. The guidance for agents is in
+[AGENTS.md](AGENTS.md). The human who opens the pull request is responsible for it:
+
+- Reproduce the problem on the current `main` before you change code.
+- Search open and recently merged pull requests and issues for the same problem.
+- In the pull request description, state the behavior before and after, the commands you
+  ran with their results, and the checks you did not run.
+- Read review comments yourself. Do not post AI-generated replies without reading them.
 
 ## Legal
 
@@ -73,69 +84,40 @@ git commit -s
 
 ## Communication
 
-Please feel free to connect with us using the [discussion section](https://github.com/docling-project/docling-serve/discussions).
+Please feel free to connect with us using the [discussion section](https://github.com/docling-project/docling/discussions).
 
 ## Developing
 
-### Usage of Poetry
+### Usage of `uv`
 
-We use Poetry to manage dependencies.
+We use [uv](https://docs.astral.sh/uv/) to manage dependencies.
 
-#### Install
+#### Installation
 
-To install, see the documentation here: <https://python-poetry.org/docs/master/#installing-with-the-official-installer>
-
-1. Install the Poetry globally in your machine
-
-    ```bash
-    curl -sSL https://install.python-poetry.org | python3 -
-    ```
-
-    The installation script will print the installation bin folder `POETRY_BIN` which you need in the next steps.
-
-2. Make sure Poetry is in your `$PATH`
-    - for `zsh`
-
-        ```sh
-        echo 'export PATH="POETRY_BIN:$PATH"' >> ~/.zshrc
-        ```
-
-    - for `bash`
-
-        ```sh
-        echo 'export PATH="POETRY_BIN:$PATH"' >> ~/.bashrc
-        ```
-
-3. The official guidelines linked above include useful details on the configuration of autocomplete for most shell environments, e.g. Bash and Zsh.
+To install `uv`, follow the documentation here: <https://docs.astral.sh/uv/getting-started/installation/>
 
 #### Create a Virtual Environment and Install Dependencies
 
-To activate the Virtual Environment, run:
+To create the virtual environment and install the dependencies, run:
 
 ```bash
-poetry shell
+uv sync --frozen --all-extras --no-extra flash-attn
 ```
 
-To spawn a shell with the Virtual Environment activated. If the Virtual Environment doesn't exist, Poetry will create one for you. Then, to install dependencies, run:
-
-```bash
-poetry install
-```
+To run a command in the environment, prefix it with `uv run`, for example `uv run pytest`.
 
 #### (Advanced) Use a Specific Python Version
 
-If for whatever reason you need to work in a specific (older) version of Python, run:
+If you need to work with a specific Python version, run:
 
 ```bash
-poetry env use $(which python3.10)
+uv venv --python 3.11
 ```
-
-This creates a Virtual Environment with Python 3.10. For other versions, replace `$(which python3.10)` by the path to the interpreter (e.g., `/usr/bin/python3.8`) or use `$(which pythonX.Y)`.
 
 #### Add a new dependency
 
 ```bash
-poetry add NAME
+uv add NAME
 ```
 
 ## Coding style guidelines

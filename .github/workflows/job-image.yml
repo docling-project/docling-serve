@@ -13,6 +13,10 @@ on:
       quay_image_name:
         type: string
         description: "Name of the image Quay."
+      alias_image_name:
+        type: string
+        description: "Optional second image name (same on GHCR and Quay) that receives the same tags, e.g. a floating CUDA-major name."
+        default: ""
       platforms:
         type: string
         description: "Platform argument for building images."
@@ -89,6 +93,8 @@ jobs:
           images: |
             ${{ env.GHCR_REGISTRY }}/${{ inputs.ghcr_image_name }}
             ${{ inputs.publish && format('{0}/{1}', env.QUAY_REGISTRY, inputs.quay_image_name) || '' }}
+            ${{ inputs.publish && inputs.alias_image_name != '' && format('{0}/{1}', env.GHCR_REGISTRY, inputs.alias_image_name) || '' }}
+            ${{ inputs.publish && inputs.alias_image_name != '' && format('{0}/{1}', env.QUAY_REGISTRY, inputs.alias_image_name) || '' }}
           flavor: |
             latest=${{ inputs.tag_latest }}
 
@@ -214,6 +220,22 @@ jobs:
         uses: actions/attest-build-provenance@v1
         with:
           subject-name: ${{ env.QUAY_REGISTRY }}/${{ inputs.quay_image_name }}
+          subject-digest: ${{ steps.image_push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Generate artifact attestation for GHCR alias
+        if: ${{ inputs.publish && inputs.alias_image_name != '' }}
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ inputs.alias_image_name }}
+          subject-digest: ${{ steps.image_push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Generate artifact attestation for Quay alias
+        if: ${{ inputs.publish && inputs.alias_image_name != '' }}
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-name: ${{ env.QUAY_REGISTRY }}/${{ inputs.alias_image_name }}
           subject-digest: ${{ steps.image_push.outputs.digest }}
           push-to-registry: true
 
