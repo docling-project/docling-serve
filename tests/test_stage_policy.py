@@ -181,3 +181,24 @@ def test_capabilities_hide_stages_of_disallowed_pipelines():
     assert "vlm_pipeline" in stages
     assert {"ocr", "layout", "table_structure"}.isdisjoint(stages)
     assert "picture_description" in stages
+
+
+def test_asr_presets_are_validated_and_advertised():
+    settings = DoclingServeSettings(
+        default_asr_preset="whisper_turbo", allowed_asr_presets=["whisper_turbo"]
+    )
+    policy = build_service_policy(settings)
+
+    validate_convert_options(
+        ConvertDocumentsOptions(asr_preset="whisper_turbo"), policy
+    )
+    with pytest.raises(HTTPException, match="asr_preset 'whisper_small'"):
+        validate_convert_options(
+            ConvertDocumentsOptions(asr_preset="whisper_small"), policy
+        )
+
+    asr = build_capabilities(settings, policy).stages["asr"]
+    assert asr.default == "whisper_turbo"
+    assert {p.id for p in asr.presets} == {"default", "whisper_turbo"}
+    turbo = next(p for p in asr.presets if p.id == "whisper_turbo")
+    assert turbo.name != "whisper_turbo"  # described by docling, not just the id

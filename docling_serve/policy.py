@@ -95,6 +95,8 @@ class Stage:
     label: str
     key: str | None = None
     custom_config: bool = True
+    # Whether admins can add custom presets (``custom_<key>_presets``).
+    custom_presets: bool = True
     # Deprecated request fields that also carry a client-chosen model. They are
     # gated by the same allow_custom_* setting as the custom config.
     legacy_custom_options: tuple[str, ...] = ()
@@ -157,6 +159,13 @@ STAGES: tuple[Stage, ...] = (
         presets_class="ChartExtractionVlmEngineOptions",
     ),
     Stage("chunking", "chunking", custom_config=False),
+    Stage(
+        "asr",
+        "ASR",
+        custom_config=False,
+        custom_presets=False,
+        presets_class="InlineAsrOptions",
+    ),
 )
 
 
@@ -349,7 +358,11 @@ def _build_stage_policies(
         registry: Mapping[str, Mapping[str, Any]] = getattr(
             manager, stage.setting("{}_preset_registry")
         )
-        custom_ids = set(getattr(settings, stage.setting("custom_{}_presets")))
+        custom_ids = (
+            set(getattr(settings, stage.setting("custom_{}_presets")))
+            if stage.custom_presets
+            else set()
+        )
         stages[stage.name] = StagePolicy(
             stage=stage,
             default_preset=str(getattr(settings, stage.setting("default_{}_preset"))),

@@ -414,6 +414,10 @@ class DoclingServeSettings(BaseSettings):
     allowed_chunking_presets: Optional[list[str]] = None
     custom_chunking_presets: dict[str, Any] = Field(default_factory=dict)
 
+    # ASR Control (audio and video inputs)
+    default_asr_preset: str = "default"
+    allowed_asr_presets: Optional[list[str]] = None
+
     # Source / Target Control
     allowed_source_types: Optional[list[str]] = None
     allowed_target_types: Optional[list[str]] = None
@@ -496,6 +500,7 @@ class DoclingServeSettings(BaseSettings):
         "allowed_ocr_presets",
         "allowed_ocr_kinds",
         "allowed_chunking_presets",
+        "allowed_asr_presets",
         "allowed_source_types",
         "allowed_target_types",
         "allowed_pipelines",
