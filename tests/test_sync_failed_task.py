@@ -36,10 +36,11 @@ SYNC_ENDPOINTS = ["/v1/convert/source", "/v1/chunk/hybrid/source"]
 class _FakeOrchestrator:
     """Stands in for an orchestrator whose only task reached ``status``."""
 
-    def __init__(self, status, outcome=None, failure=None) -> None:
+    def __init__(self, status, outcome=None, failure=None, error_message=None) -> None:
         self.status = status
         self.outcome = outcome
         self.failure = failure
+        self.error_message = error_message
 
     async def enqueue(self, **kwargs):
         return Task.model_construct(
@@ -61,6 +62,7 @@ class _FakeOrchestrator:
             sources=[],
             metadata={"tenant_id": "default"},
             failure=self.failure,
+            error_message=self.error_message,
         )
 
     async def task_outcome(self, task_id: str):
@@ -156,6 +158,80 @@ async def test_succeeded_task_with_no_result_is_still_a_404(make_client, endpoin
 
     async with client:
         response = await client.post(endpoint, json=_payload(endpoint))
+
+    assert response.status_code == 404
+    assert "Task result not found" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_result_of_failed_task_without_stored_outcome_reports_the_failure(
+    make_client,
+):
+    """/v1/result used to answer 404 "please wait" for a task that had failed."""
+    client = make_client(_FakeOrchestrator(TaskStatus.FAILURE, failure=FAILURE))
+
+    async with client:
+        response = await client.get("/v1/result/task-1")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["kind"] == "TaskFailureResult"
+    assert body["failure"]["message"] == FAILURE.message
+
+
+@pytest.mark.asyncio
+async def test_result_of_failed_task_with_only_an_error_message_reports_it(
+    make_client,
+):
+    """The local and RQ engines record only error_message, never failure."""
+    client = make_client(
+        _FakeOrchestrator(
+            TaskStatus.FAILURE, error_message="Internal processing error."
+        )
+    )
+
+    async with client:
+        response = await client.get("/v1/result/task-1")
+
+    assert response.status_code == 200
+    failure = response.json()["failure"]
+    assert failure["message"] == "Internal processing error."
+    assert failure["category"] == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_result_of_another_tenants_failed_task_is_not_found(make_client):
+    """The tenant check runs before the failure is reported."""
+    client = make_client(_FakeOrchestrator(TaskStatus.FAILURE, failure=FAILURE))
+
+    async with client:
+        response = await client.get(
+            "/v1/result/task-1", headers={"X-Tenant-Id": "other"}
+        )
+
+    assert response.status_code == 404
+    assert FAILURE.message not in response.text
+
+
+@pytest.mark.asyncio
+async def test_result_of_failed_task_with_no_recorded_detail_reports_a_failure(
+    make_client,
+):
+    client = make_client(_FakeOrchestrator(TaskStatus.FAILURE))
+
+    async with client:
+        response = await client.get("/v1/result/task-1")
+
+    assert response.status_code == 200
+    assert response.json()["failure"]["message"] == "The conversion task failed."
+
+
+@pytest.mark.asyncio
+async def test_result_of_pending_task_is_still_a_404(make_client):
+    client = make_client(_FakeOrchestrator(TaskStatus.STARTED))
+
+    async with client:
+        response = await client.get("/v1/result/task-1")
 
     assert response.status_code == 404
     assert "Task result not found" in response.json()["detail"]
