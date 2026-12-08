@@ -28,7 +28,8 @@ WORKDIR /opt/app-root/src/mimalloc
 RUN mkdir -p out/release
 
 WORKDIR /opt/app-root/src/mimalloc/out/release
-RUN cmake ../.. && make
+# armv8.1-a is mimalloc's arm64 default and crashes ARMv8.0 CPUs (e.g. Raspberry Pi 4); no effect on amd64
+RUN cmake -DMI_NO_OPT_ARCH=ON ../.. && make
 
 
 ###################################################################################################
