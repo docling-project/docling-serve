@@ -8,6 +8,10 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from docling.datamodel.extraction_options import ExtractionVlmOptions
+from docling.datamodel.service import extraction_compat
+from docling.datamodel.service.extraction_compat import (
+    ACCEPT_EXTRACTION_VERSION_HEADER,
+)
 from docling.datamodel.service.responses import (
     DoclingTaskResult,
     PublicFailureInfo,
@@ -317,6 +321,89 @@ async def test_valid_targets_forward_unchanged_and_isolated(
     ]
     assert first.instructions == "First request."
     assert second.instructions == "Second request."
+
+
+def _extract_payload():
+    return {
+        "extraction_spec": {"json_schema": deepcopy(SCHEMA)},
+        "sources": [{"kind": "http", "url": "https://example.com/test.pdf"}],
+        "target": {"kind": "inbody"},
+    }
+
+
+@pytest.mark.parametrize(
+    "header, status_code",
+    [
+        (None, 200),
+        ("1.0.0", 200),
+        # A client that is newer than the server gets the server version.
+        ("1.9.0", 200),
+        ("0.9.0", 422),
+        ("2.0.0", 422),
+        ("latest", 422),
+    ],
+)
+@pytest.mark.asyncio
+async def test_accepted_result_version_is_checked_and_stored_on_the_task(
+    extraction_app, header, status_code
+):
+    app, orchestrator = extraction_app
+    headers = {"X-Api-Key": "stage10-key"}
+    if header is not None:
+        headers[ACCEPT_EXTRACTION_VERSION_HEADER] = header
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/extract/source/async", headers=headers, json=_extract_payload()
+        )
+
+    assert response.status_code == status_code, response.text
+    if status_code == 200:
+        forwarded = orchestrator.enqueue.await_args.kwargs
+        assert forwarded["target_extraction_version"] == header
+    else:
+        assert ACCEPT_EXTRACTION_VERSION_HEADER in response.json()["detail"]
+        orchestrator.enqueue.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_request_whose_result_cannot_be_downgraded_fails_before_queue(
+    extraction_app, monkeypatch
+):
+    """A result that an older client cannot parse must not be produced for it."""
+    monkeypatch.setattr(
+        extraction_compat, "EXTRACTION_RESULT_VERSION_HISTORY", ("1.0.0", "1.1.0")
+    )
+    monkeypatch.setattr(extraction_compat, "EXTRACTION_RESULT_VERSION", "1.1.0")
+    monkeypatch.setattr(
+        extraction_compat, "required_extraction_result_version", lambda _: "1.1.0"
+    )
+    app, orchestrator = extraction_app
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        rejected = await client.post(
+            "/v1/extract/source/async",
+            headers={
+                "X-Api-Key": "stage10-key",
+                ACCEPT_EXTRACTION_VERSION_HEADER: "1.0.0",
+            },
+            json=_extract_payload(),
+        )
+        assert rejected.status_code == 422, rejected.text
+        assert "needs extraction result version 1.1.0" in rejected.json()["detail"]
+        orchestrator.enqueue.assert_not_awaited()
+
+        accepted = await client.post(
+            "/v1/extract/source/async",
+            headers={
+                "X-Api-Key": "stage10-key",
+                ACCEPT_EXTRACTION_VERSION_HEADER: "1.1.0",
+            },
+            json=_extract_payload(),
+        )
+        assert accepted.status_code == 200, accepted.text
 
 
 @pytest.mark.parametrize(

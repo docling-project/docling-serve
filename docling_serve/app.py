@@ -51,6 +51,10 @@ from docling.datamodel.service.chunking import (
     HierarchicalChunkerOptions,
     HybridChunkerOptions,
 )
+from docling.datamodel.service.extraction_compat import (
+    ACCEPT_EXTRACTION_VERSION_HEADER,
+    check_request_version,
+)
 from docling.datamodel.service.options import (
     ConvertDocumentsOptions as ConvertDocumentsRequestOptions,
 )
@@ -690,6 +694,7 @@ def create_app():  # noqa: C901
         orchestrator: BaseOrchestrator,
         request: ExtractSourcesRequest,
         tenant_id: str | None = None,
+        target_extraction_version: str | None = None,
     ) -> Task:
         if docling_serve_settings.eng_kind != AsyncEngine.RAY:
             raise HTTPException(
@@ -700,6 +705,15 @@ def create_app():  # noqa: C901
                 ),
             )
         validate_extract_request(request, service_policy)
+        try:
+            # Rejects a version that this server cannot return, and a request
+            # whose result cannot be downgraded to the accepted version.
+            check_request_version(request.options, target_extraction_version)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"{ACCEPT_EXTRACTION_VERSION_HEADER}: {exc}",
+            ) from exc
         try:
             sources = [
                 service_policy.source_factory.validate_config(source)
@@ -727,6 +741,7 @@ def create_app():  # noqa: C901
             targets=[target],
             callbacks=request.callbacks,
             metadata=task_metadata,
+            target_extraction_version=target_extraction_version,
         )
 
     def _validate_accept_doc_version(accept_doc_version: str | None) -> None:
@@ -1298,10 +1313,16 @@ def create_app():  # noqa: C901
         x_tenant_id: Annotated[
             str | None, Header(alias=docling_serve_settings.eng_ray_tenant_id_header)
         ] = None,
+        accept_extraction_version: Annotated[
+            str | None, Header(alias=ACCEPT_EXTRACTION_VERSION_HEADER)
+        ] = None,
     ):
         tenant_id = _get_tenant_id_from_header(x_tenant_id)
         task = await _enqueue_extract(
-            orchestrator=orchestrator, request=extract_request, tenant_id=tenant_id
+            orchestrator=orchestrator,
+            request=extract_request,
+            tenant_id=tenant_id,
+            target_extraction_version=accept_extraction_version,
         )
         task_queue_position = await orchestrator.get_queue_position(
             task_id=task.task_id
@@ -1796,6 +1817,7 @@ def create_app():  # noqa: C901
                 orchestrator=orchestrator,
                 background_tasks=background_tasks,
                 target_document_version=task.target_document_version,
+                target_extraction_version=task.target_extraction_version,
             )
             return response
         except TaskNotFoundError:
