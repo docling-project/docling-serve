@@ -142,12 +142,24 @@ def _build_presigned_config():
     from docling.datamodel.service.sources import S3Coordinates
     from docling_jobkit.config.target_config import S3PresignedConfig
 
+    # Empty means "not set". With no static keys, boto3 uses its default
+    # credential chain (for example web identity or an instance role).
+    access_key = docling_serve_settings.artifact_storage_access_key or None
+    secret_key = docling_serve_settings.artifact_storage_secret_key or None
+    if (access_key is None) != (secret_key is None):
+        raise ValueError(
+            "S3 managed artifact storage requires "
+            "DOCLING_SERVE_ARTIFACT_STORAGE_ACCESS_KEY and "
+            "DOCLING_SERVE_ARTIFACT_STORAGE_SECRET_KEY to be set together, "
+            "or both left unset to use the default AWS credential chain."
+        )
+
     coords = S3Coordinates(
         endpoint=docling_serve_settings.artifact_storage_endpoint,
         region=docling_serve_settings.artifact_storage_region or None,
         verify_ssl=docling_serve_settings.artifact_storage_verify_ssl,
-        access_key=docling_serve_settings.artifact_storage_access_key,
-        secret_key=docling_serve_settings.artifact_storage_secret_key,
+        access_key=access_key,
+        secret_key=secret_key,
         bucket=docling_serve_settings.artifact_storage_bucket,
         key_prefix=docling_serve_settings.artifact_storage_key_prefix,
     )
