@@ -13,7 +13,7 @@ from typing import Annotated, Optional, Self, Union
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, SerializeAsAny, model_validator
 
 from docling_serve.helper_functions import (
     FormDepends,
@@ -164,6 +164,10 @@ async def test_prefixed_form_fields_keep_their_prefix_in_the_error(client: Async
 )
 def test_optional_nested_models_are_detected_in_both_union_spellings(annotation):
     assert is_pydantic_model(annotation)
+
+
+def test_nested_models_are_detected_inside_annotated():
+    assert is_pydantic_model(Optional[SerializeAsAny[Union[NestedOptions, dict]]])
 
 
 @pytest.mark.parametrize(
