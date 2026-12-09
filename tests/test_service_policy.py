@@ -43,6 +43,7 @@ from docling_serve.policy import (
     validate_chunk_request,
     validate_convert_options,
     validate_convert_request,
+    validate_output_formats,
     validate_source_target_pairing,
     validate_target_kind,
 )
@@ -267,6 +268,64 @@ def test_validate_convert_options_allows_configured_image_mode():
         validate_convert_options(
             ConvertDocumentsOptions(image_export_mode="referenced"), policy
         )
+
+
+@pytest.mark.parametrize(
+    "to_formats", [["yaml"], ["vtt"], ["latex"], ["html_split_page"], ["vtt", "latex"]]
+)
+def test_validate_output_formats_rejects_formats_jobkit_cannot_export(to_formats):
+    with pytest.raises(HTTPException) as exc_info:
+        validate_output_formats(ConvertDocumentsOptions(to_formats=to_formats))
+
+    assert exc_info.value.status_code == 422
+    assert "to_formats" in exc_info.value.detail
+
+
+@pytest.mark.parametrize(
+    "to_formats",
+    [["md", "yaml"], ["html_split_page", "json"], ["chunks"], ["dclx"], []],
+)
+def test_validate_output_formats_accepts_any_exportable_format(to_formats):
+    validate_output_formats(ConvertDocumentsOptions(to_formats=to_formats))
+
+
+def test_validate_batch_convert_request_rejects_unsupported_formats():
+    request = BatchConvertSourcesRequest(
+        sources=[HttpSourceRequest(url="https://example.com/a.pdf", headers={})],
+        options=ConvertDocumentsOptions(to_formats=["yaml"]),
+    )
+
+    with pytest.raises(HTTPException, match="to_formats"):
+        validate_batch_convert_request(
+            request, build_service_policy(DoclingServeSettings())
+        )
+
+
+def test_validate_chunk_request_ignores_to_formats():
+    request = make_request_model(HybridChunkerOptions)(
+        sources=[HttpSourceRequest(url="https://example.com/a.pdf", headers={})],
+        convert_options=ConvertDocumentsOptions(to_formats=["yaml"]),
+        chunking_options=HybridChunkerOptions(),
+    )
+
+    validate_chunk_request(request, build_service_policy(DoclingServeSettings()))
+
+
+def test_capabilities_list_only_exportable_output_formats():
+    capabilities = build_capabilities(
+        DoclingServeSettings(), build_service_policy(DoclingServeSettings())
+    )
+
+    assert capabilities.output_formats == [
+        "md",
+        "json",
+        "html",
+        "text",
+        "doctags",
+        "doclang",
+        "dclx",
+        "chunks",
+    ]
 
 
 def test_validate_convert_options_allows_images_scale_at_policy_cap():
