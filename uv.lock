@@ -1442,7 +1442,7 @@ wheels = [
 [[package]]
 name = "docling-jobkit"
 version = "3.10.0"
-source = { git = "https://github.com/docling-project/docling-jobkit.git?branch=cau%2Fextract-endpoint#66b68c774c7c57de63b7a6432983e13e6da5da92" }
+source = { git = "https://github.com/docling-project/docling-jobkit.git?branch=cau%2Fextract-endpoint#ff51a967e5c037d3879e7b691b3935e51c854d78" }
 dependencies = [
     { name = "boto3" },
     { name = "docling-core" },
@@ -1755,7 +1755,7 @@ typecheck = [
 [[package]]
 name = "docling-slim"
 version = "2.157.0"
-source = { git = "https://github.com/docling-project/docling.git?branch=cau%2Fextraction-api-service-models#0703abb4675ebc9faee24596c07490169f6e5260" }
+source = { git = "https://github.com/docling-project/docling.git?branch=cau%2Fextraction-api-service-models#8f924e420a8fcd2c0ef99c48a02879ce7cb86bee" }
 dependencies = [
     { name = "certifi" },
     { name = "docling-core" },
