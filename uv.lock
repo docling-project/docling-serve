@@ -1755,7 +1755,7 @@ typecheck = [
 [[package]]
 name = "docling-slim"
 version = "2.157.0"
-source = { git = "https://github.com/docling-project/docling.git?branch=cau%2Fextraction-api-service-models#6e55215f0f185e6b59714ae09cd062a92f073544" }
+source = { git = "https://github.com/docling-project/docling.git?branch=cau%2Fextraction-api-service-models#0703abb4675ebc9faee24596c07490169f6e5260" }
 dependencies = [
     { name = "certifi" },
     { name = "docling-core" },

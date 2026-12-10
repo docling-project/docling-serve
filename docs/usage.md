@@ -62,6 +62,7 @@ On top of the source of file (see below), both endpoints support the same parame
 | `layout_preset` | str or NoneType | Preset ID for layout detection. |
 | `picture_classification_preset` | str or NoneType | Preset ID for picture classification. |
 | `picture_classification_custom_config` | Dict[str, Any] or NoneType | Custom configuration for picture classification. Use this to specify custom options for the picture classifier. The configuration should match DocumentPictureClassifierOptions schema. |
+| `asr_preset` | str or NoneType | Preset ID for automatic speech recognition (ASR) of audio and video inputs. Use "default" for the admin-controlled default, or a specific preset such as "whisper_tiny" or "whisper_turbo". |
 
 <h4>CodeFormulaVlmOptions</h4>
 
