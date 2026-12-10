@@ -6,7 +6,7 @@ import re
 import sys
 import types
 from collections.abc import Callable
-from typing import Any, Union, get_args, get_origin
+from typing import Annotated, Any, Union, get_args, get_origin
 
 from fastapi import Depends, Form
 from fastapi.exceptions import RequestValidationError
@@ -53,13 +53,11 @@ def is_pydantic_model(type_):
         if inspect.isclass(type_) and issubclass(type_, BaseModel):
             return True
 
+        if get_origin(type_) is Annotated:
+            return is_pydantic_model(get_args(type_)[0])
+
         if is_union(type_):
-            args = get_args(type_)
-            return any(
-                inspect.isclass(arg) and issubclass(arg, BaseModel)
-                for arg in args
-                if arg is not type(None)
-            )
+            return any(is_pydantic_model(arg) for arg in get_args(type_))
 
     except Exception:
         pass
