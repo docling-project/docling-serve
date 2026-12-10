@@ -1442,7 +1442,7 @@ wheels = [
 [[package]]
 name = "docling-jobkit"
 version = "3.10.0"
-source = { git = "https://github.com/docling-project/docling-jobkit.git?branch=cau%2Fextract-endpoint#bc1dc28faece71cfaab311eb1688f7edea5ce5c6" }
+source = { git = "https://github.com/docling-project/docling-jobkit.git?branch=cau%2Fextract-endpoint#66b68c774c7c57de63b7a6432983e13e6da5da92" }
 dependencies = [
     { name = "boto3" },
     { name = "docling-core" },
