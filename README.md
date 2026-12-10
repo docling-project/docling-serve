@@ -74,9 +74,8 @@ curl -X POST "http://localhost:5001/v1/extract/source/async" \
 Then poll `/v1/status/poll/{task_id}` and fetch `/v1/result/{task_id}`, as for a
 conversion task. Extraction needs the Ray compute engine.
 
-See the [extraction endpoint documentation](https://docling-project.github.io/docling/usage/api_server/extraction/)
-for the request, the result, and the Python client, and
-[configuration](./docs/configuration.md) for the operator settings.
+The server's OpenAPI page (`/docs`) describes the request and the result. See
+[configuration](./docs/configuration.md#extraction-control) for the operator settings.
 
 ### Container Images
 
