@@ -501,6 +501,9 @@ class DoclingServeSettings(BaseSettings):
     @field_validator(
         "allowed_vlm_presets",
         "allowed_vlm_engines",
+        "allowed_extraction_presets",
+        "allowed_extraction_engines",
+        "allowed_extraction_formats",
         "allowed_picture_description_presets",
         "allowed_picture_description_engines",
         "allowed_code_formula_presets",

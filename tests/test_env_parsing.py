@@ -2,6 +2,8 @@
 
 import json
 
+from docling.datamodel.base_models import InputFormat
+
 from docling_serve.settings import DoclingServeSettings
 
 
@@ -237,3 +239,15 @@ def test_custom_chart_extraction_presets_from_json(monkeypatch):
     )
     settings = DoclingServeSettings()
     assert settings.custom_chart_extraction_presets == preset_config
+
+
+def test_extraction_lists_from_csv(monkeypatch):
+    monkeypatch.setenv("DOCLING_SERVE_ALLOWED_EXTRACTION_PRESETS", "nuextract_2b, lift")
+    monkeypatch.setenv("DOCLING_SERVE_ALLOWED_EXTRACTION_ENGINES", "api,transformers")
+    monkeypatch.setenv("DOCLING_SERVE_ALLOWED_EXTRACTION_FORMATS", "pdf, image")
+
+    settings = DoclingServeSettings()
+
+    assert settings.allowed_extraction_presets == ["nuextract_2b", "lift"]
+    assert settings.allowed_extraction_engines == ["api", "transformers"]
+    assert settings.allowed_extraction_formats == [InputFormat.PDF, InputFormat.IMAGE]
