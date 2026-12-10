@@ -268,6 +268,27 @@ async def test_incompatible_requests_fail_before_queue(
     orchestrator.enqueue.assert_not_awaited()
 
 
+@pytest.mark.parametrize("engine", [AsyncEngine.LOCAL, AsyncEngine.RQ])
+async def test_non_ray_engine_returns_501_before_queue(
+    extraction_app, monkeypatch, engine
+):
+    app, orchestrator = extraction_app
+    monkeypatch.setattr(docling_serve_settings, "eng_kind", engine)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/extract/source/async",
+            headers={"X-Api-Key": "stage10-key"},
+            json={
+                "extraction_spec": {"json_schema": SCHEMA},
+                "sources": [{"kind": "http", "url": "https://example.com/test.pdf"}],
+            },
+        )
+    assert response.status_code == 501, response.text
+    orchestrator.enqueue.assert_not_awaited()
+
+
 async def test_too_many_callbacks_fail_before_queue(extraction_app, monkeypatch):
     app, orchestrator = extraction_app
     monkeypatch.setattr(docling_serve_settings, "enable_callbacks", True)
