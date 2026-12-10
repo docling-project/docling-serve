@@ -2,7 +2,7 @@ name: "Run CI"
 
 on:
   push:
-    branches: ["main", "cau/extract-endpoint"]
+    branches: ["main"]
   pull_request:
     branches: ["main"]
 
