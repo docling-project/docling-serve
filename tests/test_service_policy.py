@@ -893,7 +893,14 @@ def test_extract_policy_rejects_disallowed_default_engine_at_startup():
         build_service_policy(DoclingServeSettings(allowed_extraction_engines=["api"]))
 
 
-def test_extract_policy_rejects_known_disallowed_format():
+@pytest.mark.parametrize(
+    "source",
+    [
+        HttpSourceRequest(url="https://example.com/test.pdf"),
+        FileSourceRequest(filename="test.pdf", base64_string=""),
+    ],
+)
+def test_extract_policy_rejects_known_disallowed_format(source):
     policy = build_service_policy(
         DoclingServeSettings(allowed_extraction_formats=["image"])
     )
@@ -902,7 +909,7 @@ def test_extract_policy_rejects_known_disallowed_format():
             json_schema={"type": "object", "properties": {"total": {"type": "number"}}}
         ),
         options=ExtractDocumentsOptions(),
-        sources=[HttpSourceRequest(url="https://example.com/test.pdf")],
+        sources=[source],
     )
 
     with pytest.raises(HTTPException, match="Input format 'pdf' is not allowed"):

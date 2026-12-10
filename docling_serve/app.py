@@ -704,6 +704,8 @@ def create_app():  # noqa: C901
                     f"'{docling_serve_settings.eng_kind.value}' engine."
                 ),
             )
+        # Synchronous schema preflight on the event loop. Docling bounds $ref
+        # expansion (tens of ms at worst); move this to a thread if it grows.
         validate_extract_request(request, service_policy)
         try:
             # Rejects a version that this server cannot return, and a request

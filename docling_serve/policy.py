@@ -18,12 +18,14 @@ from docling.datamodel.service.options import (
     ConvertDocumentsOptions,
 )
 from docling.datamodel.service.requests import (
+    AnyHttpSourceRequest,
     BaseChunkDocumentsRequest,
     BatchConvertSourcesRequest,
     BatchSourceRequestItem,
     ConvertSourcesRequest,
     ExtractSourcesRequest,
     ExtractTargetRequest,
+    FileSourceRequest,
     KnownBatchSourceRequestItem,
     KnownBatchTargetRequest,
     SourceRequestItem,
@@ -906,12 +908,15 @@ def validate_extract_request(
         for source in request.sources:
             if policy.source_factory.is_expandable(source):
                 continue
-            name = getattr(source, "filename", None)
-            if name is None and (url := getattr(source, "url", None)) is not None:
-                name = urlparse(str(url)).path
+            if isinstance(source, FileSourceRequest):
+                name = source.filename
+            elif isinstance(source, AnyHttpSourceRequest):
+                name = urlparse(str(source.url)).path
+            else:
+                continue
             if not name:
                 continue
-            lower_name = str(name).lower()
+            lower_name = name.lower()
             detected = next(
                 (
                     fmt
