@@ -276,6 +276,61 @@ kubectl create secret generic docling-serve-rq-secrets --from-literal=REDIS_PASS
 oc apply -f docs/deploy-examples/docling-serve-rq-workers.yaml
 ```
 
+#### Redis Sentinel (TLS)
+
+Instead of a single Redis endpoint, `DOCLING_SERVE_ENG_RQ_REDIS_URL` accepts
+Sentinel URLs. With `rediss+sentinel://` the connections to both the sentinels
+and the master are TLS-encrypted; the URL path is the Sentinel master name:
+
+```sh
+DOCLING_SERVE_ENG_KIND=rq \
+DOCLING_SERVE_ENG_RQ_REDIS_URL="rediss+sentinel://sentinel-0:26379,sentinel-1:26379,sentinel-2:26379/mymaster?db=0&ssl_ca_certs=/etc/redis-tls/ca.pem&ssl_cert_reqs=required" \
+docling-serve rq-worker
+```
+
+Notes:
+
+- Credentials embedded in the URL (`user:password@`) authenticate the
+  master/replica connections; sentinel connections are unauthenticated unless
+  `sentinel_username` / `sentinel_password` are added as query parameters.
+- TLS parameters (`ssl_ca_certs`, `ssl_certfile`, `ssl_keyfile`,
+  `ssl_cert_reqs`, `ssl_check_hostname`) apply to both the sentinel and the
+  master/replica connections. Prefix them with `sentinel_` (e.g.
+  `sentinel_ssl_ca_certs=...`) to override them for the sentinel connections
+  only, or set `sentinel_ssl=false` to connect to the sentinels without TLS.
+- The database is selected with `?db=N` since the URL path carries the master
+  name.
+- Use the exact same URL on the API instances and the `rq-worker` processes.
+
+#### Queue routing
+
+By default all tasks are enqueued on the first queue named in
+`DOCLING_SERVE_ENG_RQ_QUEUE_NAME`. Setting
+`DOCLING_SERVE_ENG_RQ_QUEUE_ROUTING_OVERRIDE` to a JSON object routes tasks
+per mimetype instead:
+
+```sh
+DOCLING_SERVE_ENG_KIND=rq \
+DOCLING_SERVE_ENG_RQ_QUEUE_ROUTING_OVERRIDE='{"video/*": "gpu-queue", "image/*": "gpu-queue"}' \
+docling-serve rq-worker
+```
+
+Semantics:
+
+- Keys are mimetype patterns: an exact type (`image/png`), a type wildcard
+  (`video/*`), or the catch-all `*/*`. More specific patterns win over `*/*`
+  regardless of order.
+- Sources are matched against the patterns; the first matching source routes
+  the whole task (a task is a single RQ job and cannot span queues).
+- Sources that match no pattern use the default queue (the first name in
+  `DOCLING_SERVE_ENG_RQ_QUEUE_NAME`).
+- Unset, empty, or invalid entries mean single-queue behavior; invalid
+  entries log a warning and are ignored.
+- Status polling, results, heartbeats and the reapers are keyed by task id
+  and unaffected by the queue choice. Every routed queue must have at least
+  one `rq-worker` listening (via `DOCLING_SERVE_ENG_RQ_QUEUE_NAME` on that
+  worker), or tasks wait until the staged-task reaper fails them.
+
 ### Secure deployment with `oauth-proxy`
 
 Manifest example: [docling-serve-oauth.yaml](./deploy-examples/docling-serve-oauth.yaml)

@@ -336,8 +336,9 @@ The following table describes the options to configure the Docling Serve RQ engi
 
 | ENV | Default | Description |
 |-----|---------|-------------|
-| `DOCLING_SERVE_ENG_RQ_REDIS_URL` | (required) | The connection Redis url, e.g. `redis://localhost:6373/` |
+| `DOCLING_SERVE_ENG_RQ_REDIS_URL` | (required) | The connection Redis url, e.g. `redis://localhost:6373/`. Also accepts Sentinel URLs — `redis+sentinel://host1:26379,host2:26379/mymaster?db=0`, or `rediss+sentinel://...` for TLS; see [deployment docs](./deployment.md#redis-sentinel-tls) for credentials, TLS and `sentinel_*` parameters. Must be identical across every API and worker process. |
 | `DOCLING_SERVE_ENG_RQ_QUEUE_NAME` | `convert` | The RQ queue name used by API instances and workers. Set this to route jobs to a non-default queue. Accepts a comma-separated list (e.g. `convert-interactive,convert-background`): API instances enqueue to the first name, while `rq-worker` processes drain the queues in the listed order, so every dequeue prefers the first non-empty queue. |
+| `DOCLING_SERVE_ENG_RQ_QUEUE_ROUTING_OVERRIDE` | `null` | Optional per-mimetype queue routing as a JSON object mapping mimetype patterns (`video/*`, `image/png`, `*/*`) to queue names — e.g. `'{"video/*": "gpu-queue"}'`. The first matching source routes the whole task; unset or invalid means single-queue behavior. See [deployment docs](./deployment.md#queue-routing) for the full semantics. |
 | `DOCLING_SERVE_ENG_RQ_RESULTS_PREFIX` | `docling:results` | The prefix used for storing the results in Redis. |
 | `DOCLING_SERVE_ENG_RQ_SUB_CHANNEL` | `docling:updates` | The channel key name used for storing communicating updates between the workers and the orchestrator. |
 | `DOCLING_SERVE_ENG_RQ_RESULTS_TTL` | `14400` (4 hours) | Time To Live (in seconds) for RQ job results in Redis. This controls how long job results are kept before being automatically deleted. |
