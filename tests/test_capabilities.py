@@ -10,8 +10,16 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from docling.datamodel.extraction_options import ExtractionVlmOptions
+
 from docling_serve import app as app_module, capabilities as capabilities_module
-from docling_serve.settings import docling_serve_settings
+from docling_serve.capabilities import build_capabilities
+from docling_serve.policy import build_service_policy
+from docling_serve.settings import (
+    AsyncEngine,
+    DoclingServeSettings,
+    docling_serve_settings,
+)
 
 SECRET_VLM_PRESET = {
     "model_spec": {
@@ -25,6 +33,17 @@ SECRET_VLM_PRESET = {
         "url": "https://internal.example.com/v1/chat/completions",
         "headers": {"Authorization": "Bearer sk-secret-token"},
     },
+}
+
+SECRET_EXTRACTION_PRESET = {
+    **ExtractionVlmOptions.from_preset("nuextract_2b").model_dump(mode="json"),
+    "model_spec": {
+        **ExtractionVlmOptions.from_preset("nuextract_2b").model_spec.model_dump(
+            mode="json"
+        ),
+        **SECRET_VLM_PRESET["model_spec"],
+    },
+    "engine_options": SECRET_VLM_PRESET["engine_options"],
 }
 
 
@@ -163,3 +182,33 @@ def test_ui_is_disabled_by_default(make_client) -> None:
     client = make_client(enable_ui=False)
 
     assert client.get("/ui/").status_code == 404
+
+
+def test_extraction_is_advertised_only_on_ray() -> None:
+    settings = DoclingServeSettings(
+        allowed_extraction_presets=["nuextract_2b", "in-house"],
+        custom_extraction_presets={"in-house": SECRET_EXTRACTION_PRESET},
+    )
+    policy = build_service_policy(settings)
+    assert build_capabilities(settings, policy).extraction is None
+
+    settings.eng_kind = AsyncEngine.RAY
+    capabilities = build_capabilities(settings, policy)
+
+    extraction = capabilities.extraction
+    assert extraction is not None
+    assert extraction.option == "extraction_preset"
+    assert extraction.custom_config_option is None
+    assert extraction.default == settings.default_extraction_preset
+    presets = {preset.id: preset for preset in extraction.presets}
+    assert list(presets) == ["default", "nuextract_2b", "in-house"]
+    assert presets["nuextract_2b"].source == "docling"
+    assert presets["in-house"].model_dump() == {
+        "id": "in-house",
+        "name": "in-house",
+        "description": None,
+        "source": "custom",
+    }
+    body = capabilities.model_dump_json()
+    for secret in ("secret-model", "internal.example.com", "sk-secret-token"):
+        assert secret not in body

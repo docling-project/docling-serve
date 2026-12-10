@@ -8,11 +8,15 @@ from fastapi import BackgroundTasks
 from fastapi.responses import JSONResponse
 
 from docling.datamodel.base_models import ConversionStatus
+from docling.datamodel.service import extraction_compat
 from docling.datamodel.service.responses import (
     ConvertDocumentResponse,
     DoclingTaskResult,
     ExportDocumentResponse,
     ExportResult,
+    ExtractDocumentResponse,
+    ExtractionDocumentResult,
+    ExtractionTaskResult,
     ZipArchiveResult,
 )
 from docling_core.types.doc.document import DoclingDocument
@@ -64,6 +68,60 @@ async def test_in_body_json_untouched_without_target():
     response = await _prepare(None)
 
     assert isinstance(response, ConvertDocumentResponse)
+
+
+def _stored_extraction_result(version: str) -> DoclingTaskResult:
+    return DoclingTaskResult(
+        result=ExtractionTaskResult(
+            documents=[
+                ExtractionDocumentResult(
+                    version=version,
+                    source_index=0,
+                    source_uri="s3://in/a.pdf",
+                    filename="a.pdf",
+                    status=ConversionStatus.SUCCESS,
+                )
+            ]
+        ),
+        processing_time=0.1,
+        num_converted=1,
+        num_succeeded=1,
+        num_failed=0,
+    )
+
+
+@pytest.mark.asyncio
+async def test_in_body_extraction_result_is_projected_to_accepted_version(
+    monkeypatch,
+):
+    """An older client gets the result form of the version that it accepts."""
+    monkeypatch.setattr(
+        extraction_compat,
+        "_PROJECTORS",
+        {(1, 0): lambda doc: {k: v for k, v in doc.items() if k != "source_uri"}},
+    )
+    stored = _stored_extraction_result("1.1.0")
+    orchestrator = SimpleNamespace(on_result_fetched=None)
+
+    async def prepared(target_extraction_version):
+        return await prepare_response(
+            task_id="t1",
+            task_result=stored,
+            orchestrator=orchestrator,  # type: ignore[arg-type]
+            background_tasks=BackgroundTasks(),
+            target_extraction_version=target_extraction_version,
+        )
+
+    older = await prepared("1.0.0")
+    assert isinstance(older, JSONResponse)
+    document = json.loads(older.body)["documents"][0]
+    assert document["version"] == "1.0.0"
+    assert "source_uri" not in document
+
+    for not_older in (None, "1.1.0", "1.4.0"):
+        native = await prepared(not_older)
+        assert isinstance(native, ExtractDocumentResponse)
+        assert native.documents[0].version == "1.1.0"
 
 
 def test_content_disposition_ascii():

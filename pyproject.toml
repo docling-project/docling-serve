@@ -175,6 +175,9 @@ override-dependencies = [
 ]
 
 [tool.uv.sources]
+docling-slim = { git = "git+https://github.com/docling-project/docling.git", branch = "cau/extraction-api-service-models" }
+docling-jobkit = { git = "git+https://github.com/docling-project/docling-jobkit.git", branch = "cau/extract-endpoint" }
+
 torch = [
   { index = "pytorch-pypi", group = "pypi" },
   { index = "pytorch-cpu", group = "cpu" },
