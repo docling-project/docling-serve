@@ -928,30 +928,13 @@ def validate_extract_request(
                         f"Allowed values: {sorted(fmt.value for fmt in allowed_formats)}."
                     ),
                 )
-    if request.callbacks and not policy.callbacks_enabled:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Callbacks are disabled by server policy.",
-        )
+    validate_callbacks(request.callbacks, policy)
     if len(request.sources) > policy.max_sources_per_request:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"Too many sources: {len(request.sources)} exceeds the "
-                f"maximum of {policy.max_sources_per_request}."
-            ),
+        _reject(
+            f"Too many sources: {len(request.sources)} exceeds the "
+            f"maximum of {policy.max_sources_per_request}."
         )
-    if (
-        isinstance(request.target, PresignedUrlTarget)
-        and not policy.artifact_storage_enabled
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                "Presigned URL target requires artifact storage to be configured "
-                "and enabled on the server."
-            ),
-        )
+    _validate_presigned_target(request.target, policy)
     if (
         policy.target_factory.supports(request.target)
         and policy.target_factory.result_mode(request.target) == "database"

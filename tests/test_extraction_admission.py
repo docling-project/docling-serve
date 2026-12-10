@@ -268,6 +268,28 @@ async def test_incompatible_requests_fail_before_queue(
     orchestrator.enqueue.assert_not_awaited()
 
 
+async def test_too_many_callbacks_fail_before_queue(extraction_app, monkeypatch):
+    app, orchestrator = extraction_app
+    monkeypatch.setattr(docling_serve_settings, "enable_callbacks", True)
+    limit = docling_serve_settings.max_callbacks_per_request
+    body = {
+        "extraction_spec": {"json_schema": SCHEMA},
+        "sources": [{"kind": "http", "url": "https://example.com/test.pdf"}],
+        "callbacks": [{"url": f"https://example.com/cb{i}"} for i in range(limit + 1)],
+    }
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/extract/source/async",
+            headers={"X-Api-Key": "stage10-key"},
+            json=body,
+        )
+    assert response.status_code == 422, response.text
+    assert "Too many callbacks" in response.text
+    orchestrator.enqueue.assert_not_awaited()
+
+
 @pytest.mark.parametrize(
     "preset, target, channels",
     [
