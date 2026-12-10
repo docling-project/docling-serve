@@ -508,6 +508,9 @@ def rq_worker() -> Any:
         default_chunking_preset=docling_serve_settings.default_chunking_preset,
         allowed_chunking_presets=docling_serve_settings.allowed_chunking_presets,
         custom_chunking_presets=docling_serve_settings.custom_chunking_presets,
+        # ASR Control
+        default_asr_preset=docling_serve_settings.default_asr_preset,
+        allowed_asr_presets=docling_serve_settings.allowed_asr_presets,
     )
 
     # Create worker with instrumentation

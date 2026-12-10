@@ -92,6 +92,9 @@ def _build_cm_config(settings: DoclingServeSettings | None = None):
         default_chunking_preset=settings.default_chunking_preset,
         allowed_chunking_presets=settings.allowed_chunking_presets,
         custom_chunking_presets=settings.custom_chunking_presets,
+        # ASR Control
+        default_asr_preset=settings.default_asr_preset,
+        allowed_asr_presets=settings.allowed_asr_presets,
     )
 
 

@@ -282,6 +282,13 @@ The following options control the behavior of the Docling converter, including p
 | `DOCLING_SERVE_ALLOWED_CHUNKING_PRESETS` | `null` (all allowed) | List of allowed chunking preset IDs. Accepts JSON array or comma-separated string. |
 | `DOCLING_SERVE_CUSTOM_CHUNKING_PRESETS` | `{}` | Custom chunking presets. Must be a JSON object mapping preset IDs to chunking options. |
 
+#### ASR Control (audio and video inputs)
+
+| ENV | Default | Description |
+|-----|---------|-------------|
+| `DOCLING_SERVE_DEFAULT_ASR_PRESET` | `default` | Default ASR preset (`asr_preset`) to use when user specifies "default". `default` is Docling's default ASR model; another value names a Docling ASR preset such as `whisper_turbo`. A wrong value stops the server at startup. |
+| `DOCLING_SERVE_ALLOWED_ASR_PRESETS` | `null` (all allowed) | List of allowed ASR preset IDs. Accepts JSON array or comma-separated string. |
+
 **Configuration Examples:**
 
 Using JSON arrays in environment variables:
