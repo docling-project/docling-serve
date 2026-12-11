@@ -440,6 +440,7 @@ def rq_worker() -> Any:
         options_cache_size=docling_serve_settings.options_cache_size,
         enable_remote_services=docling_serve_settings.enable_remote_services,
         allow_external_plugins=docling_serve_settings.allow_external_plugins,
+        allow_server_identity_for_tasks=docling_serve_settings.allow_server_identity_for_tasks,
         max_num_pages=docling_serve_settings.max_num_pages,
         max_file_size=docling_serve_settings.max_file_size,
         queue_max_size=docling_serve_settings.queue_max_size,
