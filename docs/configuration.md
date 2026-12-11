@@ -47,8 +47,8 @@ THe following table describes the options to configure the Docling Serve app.
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_REGION` | unset | AWS region of the S3 bucket, e.g. `us-east-2`. Required for correctly signed requests (including presigned URLs) against real AWS S3 buckets outside `us-east-1`. Not required for S3-compatible services (e.g. IBM COS, MinIO) that ignore region. |
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_VERIFY_SSL` | `true` | Whether the S3 artifact-storage connection verifies TLS certificates. Set this to `false` for local HTTP or self-signed MinIO setups. |
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_BUCKET` |  | S3 bucket for managed artifacts. |
-|  | `DOCLING_SERVE_ARTIFACT_STORAGE_ACCESS_KEY` |  | S3 access key. |
-|  | `DOCLING_SERVE_ARTIFACT_STORAGE_SECRET_KEY` |  | S3 secret key. |
+|  | `DOCLING_SERVE_ARTIFACT_STORAGE_ACCESS_KEY` |  | S3 access key. Leave both S3 keys empty to use the default AWS credential chain of the server, for example web identity or an instance role. |
+|  | `DOCLING_SERVE_ARTIFACT_STORAGE_SECRET_KEY` |  | S3 secret key. Set it together with the access key, or leave both empty. |
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_KEY_PREFIX` | `converted/` | S3 object-key prefix for managed artifacts. |
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_AZURE_CONNECTION_STRING` |  | Azure Storage connection string. It must contain `AccountName` and `AccountKey`; managed identity, SAS-only connection strings, and `UseDevelopmentStorage=true` are not supported for managed artifacts. |
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_AZURE_CONTAINER` |  | Azure Blob container for managed artifacts. |
