@@ -127,6 +127,7 @@ from docling_serve.policy import (
     validate_chunk_request,
     validate_convert_options,
     validate_convert_request,
+    validate_output_formats,
     validate_target_kind,
 )
 from docling_serve.public_errors import build_public_http_detail
@@ -1042,6 +1043,7 @@ def create_app():  # noqa: C901
     ):
         _check_file_upload(files, target_type)
         options = _prepare_convert_options(options)
+        validate_output_formats(options)
         _validate_multipart_target_type(target_type)
         tenant_id = _get_tenant_id_from_header(x_tenant_id)
         _validate_accept_doc_version(accept_doc_version)
@@ -1202,6 +1204,7 @@ def create_app():  # noqa: C901
     ):
         _check_file_upload(files, target_type)
         options = _prepare_convert_options(options)
+        validate_output_formats(options)
         _validate_multipart_target_type(target_type)
         tenant_id = _get_tenant_id_from_header(x_tenant_id)
         _validate_accept_doc_version(accept_doc_version)
