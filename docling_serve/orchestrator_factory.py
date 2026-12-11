@@ -108,10 +108,10 @@ def _build_presigned_config():
         from docling.datamodel.service.sources import AzureBlobCoordinates
         from docling_jobkit.config.target_config import AzurePresignedConfig
 
+        # The connection string is optional. Without it, access uses the ambient
+        # Azure identity (for example Azure AD workload identity), and
+        # account_name builds the account URL.
         required_settings = {
-            "DOCLING_SERVE_ARTIFACT_STORAGE_AZURE_CONNECTION_STRING": (
-                docling_serve_settings.artifact_storage_azure_connection_string
-            ),
             "DOCLING_SERVE_ARTIFACT_STORAGE_AZURE_CONTAINER": (
                 docling_serve_settings.artifact_storage_azure_container
             ),
@@ -131,6 +131,7 @@ def _build_presigned_config():
                 container=docling_serve_settings.artifact_storage_azure_container,
                 connection_string=(
                     docling_serve_settings.artifact_storage_azure_connection_string
+                    or None
                 ),
                 blob_prefix=docling_serve_settings.artifact_storage_azure_blob_prefix,
             ),
