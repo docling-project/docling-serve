@@ -1,3 +1,37 @@
+## [v1.42.0](https://github.com/docling-project/docling-serve/releases/tag/v1.42.0) - 2026-12-10
+
+### Feature
+
+* Updated dependencies - docling 1.58.0 ([#830](https://github.com/docling-project/docling-serve/issues/830)) ([`cd0cef4`](https://github.com/docling-project/docling-serve/commit/cd0cef46973fcdc632ad92e73c5cd9cf6c790112))
+* Publish only the stable CUDA 13.2 image, with floating cu13 alias ([#813](https://github.com/docling-project/docling-serve/issues/813)) ([`ce186d7`](https://github.com/docling-project/docling-serve/commit/ce186d76ada9ac09e8ea3044ce51e30a70a17d67))
+
+### Fix
+
+* **ui:** Bump ws to 8.23.1 ([#821](https://github.com/docling-project/docling-serve/issues/821)) ([`69fd197`](https://github.com/docling-project/docling-serve/commit/69fd19786fb947412da5dbed7b1616d64cbe0636))
+* **policy:** Reject a default OCR preset the allowlist excludes ([#794](https://github.com/docling-project/docling-serve/issues/794)) ([`1794712`](https://github.com/docling-project/docling-serve/commit/17947128b68fee19b506ecfc52fc2129e125584c))
+* **policy:** Reject disallowed custom stage configs before enqueueing ([#800](https://github.com/docling-project/docling-serve/issues/800)) ([`d7843cd`](https://github.com/docling-project/docling-serve/commit/d7843cd3f1672f77afa6b5afd43122a627ff1c4d))
+* **callbacks:** Report the field a callback object got wrong ([#795](https://github.com/docling-project/docling-serve/issues/795)) ([`beee413`](https://github.com/docling-project/docling-serve/commit/beee41308308a3588e3d70ff8118ea2fd6f0c5b4))
+* **ui:** Show reset and loaded values in the JSON option boxes ([#807](https://github.com/docling-project/docling-serve/issues/807)) ([`06d386f`](https://github.com/docling-project/docling-serve/commit/06d386f9fb57ea473ee244d30ac9a8840b85839a))
+* **ui:** Let the file picker take the same file again ([#806](https://github.com/docling-project/docling-serve/issues/806)) ([`1fddab3`](https://github.com/docling-project/docling-serve/commit/1fddab3ac78a40d2cf07372bcec72e6183a8e037))
+* **ui:** Keep commas typed in comma-separated list options ([#805](https://github.com/docling-project/docling-serve/issues/805)) ([`4ddcea9`](https://github.com/docling-project/docling-serve/commit/4ddcea905c599c6ee265b678781f71f66237f0c4))
+* **ui:** Let the shell expand the API key in the copied curl command ([#804](https://github.com/docling-project/docling-serve/issues/804)) ([`c6e7521`](https://github.com/docling-project/docling-serve/commit/c6e75214815417011cd55d4e444308437cca4dfa))
+* **cli:** Start on Windows consoles that can't encode the rocket emoji ([#799](https://github.com/docling-project/docling-serve/issues/799)) ([`d102ec7`](https://github.com/docling-project/docling-serve/commit/d102ec70ad1f384c07b9cd131e7b6f4e6edfdfde))
+
+### Documentation
+
+* Point discussions links at the docling repo ([#819](https://github.com/docling-project/docling-serve/issues/819)) ([`19d7638`](https://github.com/docling-project/docling-serve/commit/19d763835c24395ccb5ac600ff58a213dea48b11))
+* Add AGENTS.md with guidance for AI coding agents ([#812](https://github.com/docling-project/docling-serve/issues/812)) ([`7e489f4`](https://github.com/docling-project/docling-serve/commit/7e489f466b2a0904e7a6a405d5a4f3bb2e12aa1d))
+* Make async conversion examples runnable ([#798](https://github.com/docling-project/docling-serve/issues/798)) ([`b8d4efc`](https://github.com/docling-project/docling-serve/commit/b8d4efcea653f7a31a6e538a2863f8c463467a5b))
+
+### Docling libraries included in this release:
+- docling-core 2.110.0
+- docling-ibm-models 4.0.5
+- docling-jobkit 3.10.1
+- docling-mcp 3.5.1
+- docling-parse 7.29.0
+- docling-serve 1.42.0
+- docling-slim 2.158.0
+
 ## [v1.41.0](https://github.com/docling-project/docling-serve/releases/tag/v1.41.0) - 2026-12-01
 
 ### Feature
