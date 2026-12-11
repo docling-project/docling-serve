@@ -232,7 +232,7 @@ rocm-sdk-device-gfx1151 = [
 ]
 
 # docling-slim = { git = "https://github.com/docling-project/docling/", rev = "main" }
-# docling-jobkit = { git = "https://github.com/docling-project/docling-jobkit/", branch = "main" }
+docling-jobkit = { git = "https://github.com/docling-project/docling-jobkit/", rev = "d710f444160340677d0bdc109bd982716dfcbf17" }
 # docling-jobkit = { path = "../docling-jobkit", editable = true }
 
 

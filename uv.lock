@@ -1426,7 +1426,7 @@ wheels = [
 [[package]]
 name = "docling-jobkit"
 version = "3.10.1"
-source = { registry = "https://pypi.org/simple" }
+source = { git = "https://github.com/docling-project/docling-jobkit/?rev=d710f444160340677d0bdc109bd982716dfcbf17#d710f444160340677d0bdc109bd982716dfcbf17" }
 dependencies = [
     { name = "boto3" },
     { name = "docling-core" },
@@ -1436,10 +1436,6 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "typer" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/2b/d9/6bb205acd7212db963318a3e00b82f3e2790ac16b42ec30f37fa890b628e/docling_jobkit-3.10.1.tar.gz", hash = "sha256:908e4db6e79249a379fbeb1e026c5d6824054105c6694aabf5847f37f8d806c0", size = 222317, upload-time = "2026-12-10T15:11:42.361Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d7/d8/597f96073452b3482a665ba54ac0b2f3796e357fbd64f9332288d0bac32d/docling_jobkit-3.10.1-py3-none-any.whl", hash = "sha256:2df609660217ecd29ac3de0c097ec3d063442732f374eb3835fa227aae5d6299", size = 283660, upload-time = "2026-12-10T15:11:40.782Z" },
 ]
 
 [package.optional-dependencies]
@@ -1643,7 +1639,7 @@ typecheck = [
 [package.metadata]
 requires-dist = [
     { name = "docling-core", specifier = ">=2.103.0" },
-    { name = "docling-jobkit", extras = ["rq", "ray", "vlm", "azure", "gcloudstorage", "gdrive"], specifier = ">=3.10.0,<4" },
+    { name = "docling-jobkit", extras = ["rq", "ray", "vlm", "azure", "gcloudstorage", "gdrive"], git = "https://github.com/docling-project/docling-jobkit/?rev=d710f444160340677d0bdc109bd982716dfcbf17" },
     { name = "docling-mcp", specifier = ">=1.0.0" },
     { name = "docling-slim", extras = ["standard", "service-client", "models-remote", "format-opendocument"], specifier = ">=2.152.0,<3.0.0" },
     { name = "easyocr", marker = "extra == 'easyocr'", specifier = ">=1.7" },
