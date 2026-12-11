@@ -4,3 +4,4 @@ tesseract-osd
 libglvnd-glx
 glib2
 libatomic
+dejavu-sans-fonts
