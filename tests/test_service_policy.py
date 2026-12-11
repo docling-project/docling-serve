@@ -47,6 +47,10 @@ from docling_serve.policy import (
     validate_target_kind,
 )
 from docling_serve.settings import DoclingServeSettings
+from tests.connector_credentials import (
+    GOOGLE_DRIVE_CREDENTIALS,
+    GOOGLE_SERVICE_ACCOUNT_KEY,
+)
 
 
 def test_convert_options_shim_points_to_shared_type():
@@ -521,11 +525,13 @@ def test_validate_batch_convert_request_allows_s3_source_with_s3_target():
             container="incoming",
             connection_string="UseDevelopmentStorage=true",
         ),
-        GoogleCloudStorageSourceRequest(bucket="incoming"),
+        GoogleCloudStorageSourceRequest(
+            bucket="incoming", service_account_key=GOOGLE_SERVICE_ACCOUNT_KEY
+        ),
         GoogleDriveSourceRequest(
             path_id="folder-123",
             refresh_token="refresh-token",
-            credentials_path="/tmp/client-secret.json",
+            credentials=GOOGLE_DRIVE_CREDENTIALS,
         ),
     ],
 )
@@ -613,11 +619,13 @@ def test_validate_batch_convert_request_allows_non_expandable_source_without_tar
             container="converted",
             connection_string="UseDevelopmentStorage=true",
         ),
-        GoogleCloudStorageTarget(bucket="converted"),
+        GoogleCloudStorageTarget(
+            bucket="converted", service_account_key=GOOGLE_SERVICE_ACCOUNT_KEY
+        ),
         GoogleDriveTarget(
             path_id="folder-123",
             refresh_token="refresh-token",
-            credentials_path="/tmp/client-secret.json",
+            credentials=GOOGLE_DRIVE_CREDENTIALS,
         ),
     ],
 )
