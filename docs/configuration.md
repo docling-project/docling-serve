@@ -54,7 +54,7 @@ THe following table describes the options to configure the Docling Serve app.
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_AZURE_CONTAINER` |  | Azure Blob container for managed artifacts. |
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_AZURE_ACCOUNT_NAME` |  | Azure Storage account name. It must match `AccountName` in the connection string. |
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_AZURE_BLOB_PREFIX` | `converted/` | Azure blob-name prefix for managed artifacts. |
-|  | `DOCLING_SERVE_ARTIFACT_STORAGE_PRESIGN_TTL_SECONDS` | `3600` | Lifetime of returned S3 presigned URLs or Azure Blob SAS URLs. Valid range: 60–604800 seconds. |
+|  | `DOCLING_SERVE_ARTIFACT_STORAGE_PRESIGN_TTL_SECONDS` | `3600` | Lifetime of returned S3 presigned URLs or Azure Blob SAS URLs. Valid range: 60–604800 seconds. S3 URLs that are signed with temporary credentials can stop earlier. See [S3 URL lifetime with temporary credentials](#s3-url-lifetime-with-temporary-credentials). |
 | `--enable-ui` | `DOCLING_SERVE_ENABLE_UI` | `false` | Serve the web UI at `/ui` (and redirect `/` to it). See [Web UI](#web-ui). |
 |  | `DOCLING_SERVE_ENABLE_API_DOCS` | `true` | Serve the API reference pages (`/openapi.json`, `/swagger`, `/docs`, `/docs/oauth2-redirect`, `/scalar`). These routes need no API key; disable them on deployments where the schema must not be readable by anonymous clients. |
 |  | `DOCLING_SERVE_ENABLE_CAPABILITIES_ENDPOINT` | `true` | Serve `/v1/capabilities`, the public description of the presets, targets and limits this deployment accepts. It needs no API key and lists custom presets by id only, never their configuration. |
@@ -135,6 +135,32 @@ accept these requests.
 > Enable it only if you trust all clients with this access. Set
 > `DOCLING_SERVE_API_KEY`, use an identity that can reach only the necessary buckets,
 > and do not use that identity for managed artifact storage.
+
+### S3 URL lifetime with temporary credentials
+
+An S3 presigned URL stops when its own lifetime ends or when the credentials that
+signed it expire, whichever is first. This applies when the server signs the URLs of
+the managed artifact storage with temporary credentials, for example from an IAM role.
+The `url_expires_at` value in the response does not include this limit. Thus a URL can
+stop before that time.
+
+AWS sets the lifetime of the credentials:
+
+| Identity | Usual credential lifetime |
+| ---------|-------------------------- |
+| EKS with IAM roles for service accounts (IRSA) | 1 hour. A higher maximum session duration on the role does not change this. |
+| EKS Pod Identity | Approximately 6 hours, or 1 hour with a target role. |
+| EC2 instance role | Approximately 6 hours. |
+| ECS task role | 1 to 6 hours. |
+| Static access keys of an IAM user | No expiry. |
+
+The server uses the same credentials again until they are near their expiry. It starts
+to refresh them when less than 15 minutes remain. Thus a new URL can have a remaining
+lifetime of only approximately 15 minutes, or less if the refresh is late.
+
+- With temporary credentials, set `DOCLING_SERVE_ARTIFACT_STORAGE_PRESIGN_TTL_SECONDS`
+  to `900` or less, and download the artifacts immediately.
+- If clients need URLs with a longer lifetime, use static access keys.
 
 ### Configuration File Support
 
