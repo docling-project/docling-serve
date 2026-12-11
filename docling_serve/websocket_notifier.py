@@ -27,10 +27,24 @@ class WebsocketNotifier(BaseNotifier):
         self.task_subscribers[task_id] = set()
 
     async def remove_task(self, task_id: str):
+        """Drop a task and close the sockets that watched it.
+
+        A close can fail. The client can be gone, or the socket can be closed
+        already by the completion notification. The task is removed from
+        tracking first, so no later round retries the close. The caller deletes
+        a task, so one unreachable client must not stop the other sockets or
+        fail the delete.
+        """
         subscribers = self.task_subscribers.pop(task_id, None)
         if subscribers:
             for websocket in list(subscribers):
-                await websocket.close()
+                try:
+                    await websocket.close()
+                except Exception as e:
+                    _log.debug(
+                        f"Failed to close a subscriber of task {task_id}, "
+                        f"dropping it: {e}"
+                    )
 
     async def _drop_untracked_task(self, task_id: str):
         """Forget a task the orchestrator no longer knows about.

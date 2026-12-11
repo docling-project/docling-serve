@@ -39,14 +39,17 @@ class _FakeOrchestrator:
 
 
 class _FakeWebSocket:
-    def __init__(self):
+    def __init__(self, close_error: Exception | None = None):
         self.sent: list[str] = []
         self.closed = False
+        self.close_error = close_error
 
     async def send_text(self, payload: str):
         self.sent.append(payload)
 
     async def close(self):
+        if self.close_error is not None:
+            raise self.close_error
         self.closed = True
 
 
@@ -125,3 +128,28 @@ async def test_pending_task_subscribers_still_get_updates(notifier, orchestrator
     assert len(websocket.sent) == 1
     assert not websocket.closed
     assert "pending" in notifier.task_subscribers
+
+
+async def test_remove_task_closes_every_subscriber_after_one_close_fails(
+    notifier, orchestrator, caplog
+):
+    """Starlette raises on a second close, so one dead socket hid the others.
+
+    remove_task runs from delete_task. The exception left the task in the
+    orchestrator and stopped clear_results on its first such task.
+    """
+    await notifier.add_task("done")
+    broken = _FakeWebSocket(
+        close_error=RuntimeError(
+            'Cannot call "send" once a close message has been sent.'
+        )
+    )
+    healthy = _FakeWebSocket()
+    notifier.task_subscribers["done"] = {broken, healthy}  # type: ignore[arg-type]
+
+    with caplog.at_level(logging.DEBUG, logger=_LOGGER):
+        await notifier.remove_task("done")
+
+    assert healthy.closed
+    assert "done" not in notifier.task_subscribers
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
