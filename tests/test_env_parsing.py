@@ -227,3 +227,26 @@ def test_custom_chart_extraction_presets_from_json(monkeypatch):
     )
     settings = DoclingServeSettings()
     assert settings.custom_chart_extraction_presets == preset_config
+
+
+def test_asr_preset_settings_from_env(monkeypatch):
+    monkeypatch.setenv("DOCLING_SERVE_DEFAULT_ASR_PRESET", "whisper_turbo")
+    monkeypatch.setenv(
+        "DOCLING_SERVE_ALLOWED_ASR_PRESETS", "whisper_turbo, whisper_tiny"
+    )
+
+    settings = DoclingServeSettings()
+    assert settings.default_asr_preset == "whisper_turbo"
+    assert settings.allowed_asr_presets == ["whisper_turbo", "whisper_tiny"]
+
+
+def test_asr_allowed_presets_from_json(monkeypatch):
+    monkeypatch.setenv("DOCLING_SERVE_ALLOWED_ASR_PRESETS", '["whisper_small"]')
+
+    assert DoclingServeSettings().allowed_asr_presets == ["whisper_small"]
+
+
+def test_asr_preset_defaults():
+    settings = DoclingServeSettings()
+    assert settings.default_asr_preset == "default"
+    assert settings.allowed_asr_presets is None
