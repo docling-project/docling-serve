@@ -2,12 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Loader2 } from "lucide-react";
 
 import { ConvertView } from "@/components/ConvertView";
+import { ExtractView } from "@/components/ExtractView";
 import { Header } from "@/components/Header";
 import { ServerPanel } from "@/components/ServerPanel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchCapabilities, fetchOpenApi } from "@/lib/api";
-import { optionFields } from "@/lib/schema";
+import { EXTRACT_OPTIONS_SCHEMA, optionFields } from "@/lib/schema";
 import { useTheme } from "@/lib/theme";
 
 export default function App() {
@@ -19,6 +20,9 @@ export default function App() {
   const loading = capabilities.isPending || openapi.isPending;
   const error = capabilities.error ?? openapi.error;
   const fields = optionFields(openapi.data ?? null);
+  const extractFields = optionFields(openapi.data ?? null, EXTRACT_OPTIONS_SCHEMA);
+  // Only deployments that run extraction (the Ray engine) advertise it.
+  const extraction = capabilities.data?.extraction ?? null;
 
   return (
     <div className="min-h-screen">
@@ -44,6 +48,7 @@ export default function App() {
           <Tabs defaultValue="convert">
             <TabsList className="mb-4">
               <TabsTrigger value="convert">Convert</TabsTrigger>
+              {extraction && <TabsTrigger value="extract">Extract</TabsTrigger>}
               <TabsTrigger value="server">Server</TabsTrigger>
             </TabsList>
             <TabsContent value="convert">
@@ -59,6 +64,11 @@ export default function App() {
               )}
               <ConvertView capabilities={capabilities.data ?? null} fields={fields} />
             </TabsContent>
+            {extraction && (
+              <TabsContent value="extract">
+                <ExtractView capabilities={capabilities.data ?? null} extraction={extraction} fields={extractFields} />
+              </TabsContent>
+            )}
             <TabsContent value="server">
               <ServerPanel capabilities={capabilities.data ?? null} />
             </TabsContent>

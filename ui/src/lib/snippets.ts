@@ -7,7 +7,7 @@ export interface RequestDescription {
   apiKeyRequired: boolean;
 }
 
-function shellQuote(value: string): string {
+export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
@@ -55,7 +55,7 @@ export function curlSnippet(request: RequestDescription): string {
   return lines.join(" \\\n");
 }
 
-function pythonLiteral(value: unknown, indent = 0): string {
+export function pythonLiteral(value: unknown, indent = 0): string {
   const pad = " ".repeat(indent);
   if (value === null || value === undefined) return "None";
   if (typeof value === "boolean") return value ? "True" : "False";
