@@ -288,6 +288,8 @@ The following options control the behavior of the Docling converter, including p
 
 All extraction input checks run at admission, before the task is queued. The strictest configuration is `ALLOW_EXTRACTION_NATIVE_TEMPLATE=false`, `ALLOW_EXTRACTION_INSTRUCTIONS=false` and `STRIP_EXTRACTION_SCHEMA_ANNOTATIONS=true`: then only field names and types reach the model. These settings do not cover the text of the documents.
 
+`/v1/capabilities` reports these limits in `extraction.input`, together with the accepted input formats, so clients can check a request before they send it. `STRIP_EXTRACTION_SCHEMA_ANNOTATIONS` is not reported: it changes only what the model gets.
+
 #### Picture Description Control
 
 | ENV | Default | Description |

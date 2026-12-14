@@ -212,3 +212,45 @@ def test_extraction_is_advertised_only_on_ray() -> None:
     body = capabilities.model_dump_json()
     for secret in ("secret-model", "internal.example.com", "sk-secret-token"):
         assert secret not in body
+
+
+def test_extraction_capabilities_report_the_input_policy() -> None:
+    settings = DoclingServeSettings(
+        allow_extraction_native_template=True,
+        allow_extraction_instructions=False,
+        max_extraction_instructions_length=123,
+        max_extraction_schema_size=4096,
+        max_extraction_schema_keys=40,
+        max_extraction_schema_depth=5,
+        allowed_extraction_formats=["pdf", "image"],
+    )
+    policy = build_service_policy(settings)
+    settings.eng_kind = AsyncEngine.RAY
+
+    extraction = build_capabilities(settings, policy).extraction
+
+    assert extraction is not None
+    assert extraction.input.model_dump() == {
+        "allow_native_template": True,
+        "allow_instructions": False,
+        "max_instructions_length": 123,
+        "max_schema_size": 4096,
+        "max_schema_keys": 40,
+        "max_schema_depth": 5,
+        "formats": ["pdf", "image"],
+    }
+
+
+def test_extraction_capabilities_default_input_policy_is_strict() -> None:
+    settings = DoclingServeSettings()
+    policy = build_service_policy(settings)
+    settings.eng_kind = AsyncEngine.RAY
+
+    extraction = build_capabilities(settings, policy).extraction
+
+    assert extraction is not None
+    assert extraction.input.allow_native_template is False
+    assert extraction.input.allow_instructions is True
+    assert extraction.input.max_instructions_length == 2000
+    assert "pdf" in extraction.input.formats
+    assert "zip" not in extraction.input.formats

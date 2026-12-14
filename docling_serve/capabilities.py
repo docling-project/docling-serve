@@ -41,6 +41,34 @@ class StageCapabilities(BaseModel):
     presets: list[PresetInfo]
 
 
+class ExtractionInputCapabilities(BaseModel):
+    """Operator limits on the extraction spec, checked before a task is queued."""
+
+    allow_native_template: bool = Field(
+        description="Whether requests may send extraction_spec.native_template."
+    )
+    allow_instructions: bool = Field(
+        description="Whether requests may send extraction_spec.instructions."
+    )
+    max_instructions_length: int = Field(
+        description="Maximum number of characters in extraction_spec.instructions."
+    )
+    max_schema_size: int = Field(
+        description="Maximum size in bytes of json_schema and native_template, as compact JSON."
+    )
+    max_schema_keys: int = Field(
+        description="Maximum number of object keys in json_schema and native_template."
+    )
+    max_schema_depth: int = Field(
+        description="Maximum nesting depth of json_schema and native_template."
+    )
+    formats: list[str] = Field(description="Input formats that extraction accepts.")
+
+
+class ExtractionCapabilities(StageCapabilities):
+    input: ExtractionInputCapabilities
+
+
 class TargetCapabilities(BaseModel):
     allowed: list[str]
     default: str
@@ -70,7 +98,7 @@ class FeatureCapabilities(BaseModel):
 class CapabilitiesResponse(BaseModel):
     versions: dict[str, str] | None = None
     stages: dict[str, StageCapabilities]
-    extraction: StageCapabilities | None = Field(
+    extraction: ExtractionCapabilities | None = Field(
         default=None,
         description="Extraction presets; set only when the deployment runs extraction.",
     )
@@ -172,7 +200,7 @@ def _describe_extraction_preset(preset_id: str) -> dict[str, str]:
 
 def _extraction_capabilities(
     settings: DoclingServeSettings, policy: ServicePolicy
-) -> StageCapabilities | None:
+) -> ExtractionCapabilities | None:
     # Only the Ray engine runs extraction; the endpoint answers 501 elsewhere.
     if settings.eng_kind != AsyncEngine.RAY:
         return None
@@ -187,7 +215,12 @@ def _extraction_capabilities(
         else PresetRef("docling", preset_id)
         for preset_id in preset_ids
     }
-    return StageCapabilities(
+    limits = policy.extraction_input
+    # Docling's own default list applies when the operator sets none.
+    from docling.document_extractor import DEFAULT_EXTRACTION_FORMATS
+
+    formats = config.allowed_formats or DEFAULT_EXTRACTION_FORMATS
+    return ExtractionCapabilities(
         option="extraction_preset",
         custom_config_option=(
             "extraction_custom_config"
@@ -204,6 +237,15 @@ def _extraction_capabilities(
             )
             for preset_id, ref in refs.items()
         ],
+        input=ExtractionInputCapabilities(
+            allow_native_template=limits.allow_native_template,
+            allow_instructions=limits.allow_instructions,
+            max_instructions_length=limits.max_instructions_length,
+            max_schema_size=limits.max_schema_size,
+            max_schema_keys=limits.max_schema_keys,
+            max_schema_depth=limits.max_schema_depth,
+            formats=[fmt.value for fmt in formats],
+        ),
     )
 
 
