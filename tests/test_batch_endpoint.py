@@ -28,6 +28,11 @@ from docling_jobkit.connectors.target_processor import BaseTargetProcessor
 from docling_jobkit.datamodel.task import Task, validate_task
 from docling_jobkit.datamodel.task_meta import TaskStatus
 
+from tests.connector_credentials import (
+    GOOGLE_DRIVE_CREDENTIALS,
+    GOOGLE_SERVICE_ACCOUNT_KEY,
+)
+
 
 class PluginSource(BaseModel):
     kind: Literal["plugin_source"] = "plugin_source"
@@ -409,6 +414,7 @@ async def test_batch_endpoint_rejects_malformed_document_version(
             {
                 "kind": "google_cloud_storage",
                 "bucket": "incoming",
+                "service_account_key": GOOGLE_SERVICE_ACCOUNT_KEY,
             },
             GoogleCloudStorageSourceRequest,
         ),
@@ -417,7 +423,7 @@ async def test_batch_endpoint_rejects_malformed_document_version(
                 "kind": "google_drive",
                 "path_id": "folder-123",
                 "refresh_token": "refresh-token",
-                "credentials_path": "/tmp/client-secret.json",
+                "credentials": GOOGLE_DRIVE_CREDENTIALS,
             },
             GoogleDriveSourceRequest,
         ),

@@ -54,7 +54,7 @@ THe following table describes the options to configure the Docling Serve app.
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_AZURE_CONTAINER` |  | Azure Blob container for managed artifacts. |
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_AZURE_ACCOUNT_NAME` |  | Azure Storage account name. It must match `AccountName` in the connection string. |
 |  | `DOCLING_SERVE_ARTIFACT_STORAGE_AZURE_BLOB_PREFIX` | `converted/` | Azure blob-name prefix for managed artifacts. |
-|  | `DOCLING_SERVE_ARTIFACT_STORAGE_PRESIGN_TTL_SECONDS` | `3600` | Lifetime of returned S3 presigned URLs or Azure Blob SAS URLs. Valid range: 60–604800 seconds. |
+|  | `DOCLING_SERVE_ARTIFACT_STORAGE_PRESIGN_TTL_SECONDS` | `3600` | Lifetime of returned S3 presigned URLs or Azure Blob SAS URLs. Valid range: 60–604800 seconds. S3 URLs that are signed with temporary credentials can stop earlier. See [S3 URL lifetime with temporary credentials](#s3-url-lifetime-with-temporary-credentials). |
 | `--enable-ui` | `DOCLING_SERVE_ENABLE_UI` | `false` | Serve the web UI at `/ui` (and redirect `/` to it). See [Web UI](#web-ui). |
 |  | `DOCLING_SERVE_ENABLE_API_DOCS` | `true` | Serve the API reference pages (`/openapi.json`, `/swagger`, `/docs`, `/docs/oauth2-redirect`, `/scalar`). These routes need no API key; disable them on deployments where the schema must not be readable by anonymous clients. |
 |  | `DOCLING_SERVE_ENABLE_CAPABILITIES_ENDPOINT` | `true` | Serve `/v1/capabilities`, the public description of the presets, targets and limits this deployment accepts. It needs no API key and lists custom presets by id only, never their configuration. |
@@ -63,6 +63,7 @@ THe following table describes the options to configure the Docling Serve app.
 |  | `DOCLING_SERVE_DEBUG_ERROR_DETAILS` | `false` | If enabled, raw internal exception detail is returned for debugging. When `false`, infrastructure-origin error details are sanitized in public HTTP/task surfaces. |
 |  | `DOCLING_SERVE_ENABLE_REMOTE_SERVICES` | `false` | Allow pipeline components making remote connections. For example, this is needed when using a vision-language model via APIs. |
 |  | `DOCLING_SERVE_ALLOW_EXTERNAL_PLUGINS` | `false` | Allow registered third-party plugins. Connector packages must be installed in every API and worker process. |
+|  | `DOCLING_SERVE_ALLOW_SERVER_IDENTITY_FOR_TASKS` | `false` | **Security risk.** Allow request sources and targets without their own credentials to use the identity of the server. See [Server identity](#server-identity). |
 |  | `DOCLING_SERVE_ALLOW_CUSTOM_VLM_CONFIG` | `false` | Allow users to specify a fully custom VLM pipeline configuration (`vlm_pipeline_custom_config`, or the deprecated `vlm_pipeline_model_local` and `vlm_pipeline_model_api`). When `false`, only presets are accepted. |
 |  | `DOCLING_SERVE_ALLOW_CUSTOM_PICTURE_DESCRIPTION_CONFIG` | `false` | Allow users to specify a fully custom picture description configuration (`picture_description_custom_config`, or the deprecated `picture_description_local` and `picture_description_api`). When `false`, only presets are accepted. |
 |  | `DOCLING_SERVE_ALLOW_CUSTOM_CODE_FORMULA_CONFIG` | `false` | Allow users to specify a fully custom code/formula configuration. When `false`, only presets are accepted. |
@@ -100,6 +101,66 @@ THe following table describes the options to configure the Docling Serve app.
 |  | `DOCLING_SERVE_CORS_HEADERS` | `["*"]` | A list of HTTP request headers that should be supported for cross-origin requests. |
 |  | `DOCLING_SERVE_API_KEY` | | If specified, all the API requests must contain the header `X-Api-Key` with this value. |
 |  | `DOCLING_SERVE_ENG_KIND` | `local` | The compute engine to use for the async tasks. Possible values are `local`, `rq` and `ray`. See below for more configurations of the engines. |
+
+### Server identity
+
+Request coordinates and the server configuration are separate. The credentials and
+the identity of the server, for example for managed artifact storage
+(`DOCLING_SERVE_ARTIFACT_STORAGE_*`), are for the server only. A source or target in
+a request must contain its own credentials. This table shows the requests that are
+rejected with a 422 by default, because the connector would use the server identity:
+
+| Connector | Rejected when |
+| ----------|-------------- |
+| `s3` | `access_key` and `secret_key` are not set. |
+| `google_cloud_storage` | `service_account_key` is not set. |
+| `google_drive` | `credentials_path` or `token_path` is set. They are file paths on the server. Use `credentials` and `refresh_token`. |
+| `azure_blob` | `connection_string` is not set. |
+| `opensearch_doc`, `opensearch_chunks` | `auth.kind` is `aws_iam` without static keys. |
+
+Set `DOCLING_SERVE_ALLOW_SERVER_IDENTITY_FOR_TASKS=true` in the API and in all workers to
+accept these requests.
+
+> **Security risk.** With this setting, every client that can call the API acts with
+> the identity of the server:
+>
+> - A client can read and write all storage that the identity can reach. If the same
+>   identity is used for managed artifact storage, this includes the results of other
+>   users and tenants.
+> - The client selects the endpoint. Temporary session tokens can go to a host that
+>   the client controls.
+> - On a cloud host without a configured identity, the SDK can use the identity of the
+>   node.
+>
+> Enable it only if you trust all clients with this access. Set
+> `DOCLING_SERVE_API_KEY`, use an identity that can reach only the necessary buckets,
+> and do not use that identity for managed artifact storage.
+
+### S3 URL lifetime with temporary credentials
+
+An S3 presigned URL stops when its own lifetime ends or when the credentials that
+signed it expire, whichever is first. This applies when the server signs the URLs of
+the managed artifact storage with temporary credentials, for example from an IAM role.
+The `url_expires_at` value in the response does not include this limit. Thus a URL can
+stop before that time.
+
+AWS sets the lifetime of the credentials:
+
+| Identity | Usual credential lifetime |
+| ---------|-------------------------- |
+| EKS with IAM roles for service accounts (IRSA) | 1 hour. A higher maximum session duration on the role does not change this. |
+| EKS Pod Identity | Approximately 6 hours, or 1 hour with a target role. |
+| EC2 instance role | Approximately 6 hours. |
+| ECS task role | 1 to 6 hours. |
+| Static access keys of an IAM user | No expiry. |
+
+The server uses the same credentials again until they are near their expiry. It starts
+to refresh them when less than 15 minutes remain. Thus a new URL can have a remaining
+lifetime of only approximately 15 minutes, or less if the refresh is late.
+
+- With temporary credentials, set `DOCLING_SERVE_ARTIFACT_STORAGE_PRESIGN_TTL_SECONDS`
+  to `900` or less, and download the artifacts immediately.
+- If clients need URLs with a longer lifetime, use static access keys.
 
 ### Configuration File Support
 

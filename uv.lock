@@ -1425,7 +1425,7 @@ wheels = [
 
 [[package]]
 name = "docling-jobkit"
-version = "3.10.1"
+version = "3.11.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "boto3" },
@@ -1437,9 +1437,9 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2b/d9/6bb205acd7212db963318a3e00b82f3e2790ac16b42ec30f37fa890b628e/docling_jobkit-3.10.1.tar.gz", hash = "sha256:908e4db6e79249a379fbeb1e026c5d6824054105c6694aabf5847f37f8d806c0", size = 222317, upload-time = "2026-12-10T15:11:42.361Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c8/02/fe4304b39f78063d872ddca387e44cad3e90d0adf165343735dbcab304c6/docling_jobkit-3.11.0.tar.gz", hash = "sha256:85dd6f0a43b20020bda65a7bcdc2022008ee66ad90cef65c24d1724087bcfe07", size = 236710, upload-time = "2026-12-14T10:26:55.957Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d7/d8/597f96073452b3482a665ba54ac0b2f3796e357fbd64f9332288d0bac32d/docling_jobkit-3.10.1-py3-none-any.whl", hash = "sha256:2df609660217ecd29ac3de0c097ec3d063442732f374eb3835fa227aae5d6299", size = 283660, upload-time = "2026-12-10T15:11:40.782Z" },
+    { url = "https://files.pythonhosted.org/packages/36/89/81d5c3205460c4a86b1c8ca8036f5af5b8ffa50b0b5afa6a24b5e8de6ffb/docling_jobkit-3.11.0-py3-none-any.whl", hash = "sha256:c60d88a61cbd07642dcae92d46229c46eae8573881019a9e09f9627a3162a73c", size = 300993, upload-time = "2026-12-14T10:26:54.426Z" },
 ]
 
 [package.optional-dependencies]
@@ -1643,7 +1643,7 @@ typecheck = [
 [package.metadata]
 requires-dist = [
     { name = "docling-core", specifier = ">=2.103.0" },
-    { name = "docling-jobkit", extras = ["rq", "ray", "vlm", "azure", "gcloudstorage", "gdrive"], specifier = ">=3.10.0,<4" },
+    { name = "docling-jobkit", extras = ["rq", "ray", "vlm", "azure", "gcloudstorage", "gdrive"], specifier = ">=3.11.0,<4" },
     { name = "docling-mcp", specifier = ">=1.0.0" },
     { name = "docling-slim", extras = ["standard", "service-client", "models-remote", "format-opendocument"], specifier = ">=2.152.0,<3.0.0" },
     { name = "easyocr", marker = "extra == 'easyocr'", specifier = ">=1.7" },
@@ -1742,7 +1742,7 @@ typecheck = [
 
 [[package]]
 name = "docling-slim"
-version = "2.158.0"
+version = "2.159.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -1755,9 +1755,9 @@ dependencies = [
     { name = "requests" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2b/65/f6490044ac23e585fd2ed1a939aedf32af2ad30949a28f25e30ce5a7a4fe/docling_slim-2.158.0.tar.gz", hash = "sha256:b323f5f63fd9498d0f2d04c0dc3484366cb63457b275a1433a20f0e21e538d0f", size = 1178746, upload-time = "2026-12-10T16:25:28.241Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fb/1e/c510a76a7b1b85852294c7b6b8652d9d38665bdee2bac5ef4a71149851e5/docling_slim-2.159.0.tar.gz", hash = "sha256:e8056c750f4f4f36152aa862a4025a62eb297ff0e2941c3f1cc3109ffed5d525", size = 1222204, upload-time = "2026-12-14T09:58:35.487Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/16/4a/a09c85d1092a338a22faa3485e578b6fbfcfd2e4ed1eb70f35b9eadc1c04/docling_slim-2.158.0-py3-none-any.whl", hash = "sha256:61aa51f79b69513d0fe48f0cc68d35c47b6f70a44b09a948bc8b3d11d794f053", size = 1404826, upload-time = "2026-12-10T16:25:26.158Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/2c/28f1a4ba7e1ea3aef7b0bc9dee93ee6bfacd226a937ade4223c08bdf603a/docling_slim-2.159.0-py3-none-any.whl", hash = "sha256:2e86cdd179995170e10eecdc3b990d9c4faa8f9ed7c5a71475d81fce455c5f14", size = 1451060, upload-time = "2026-12-14T09:58:33.186Z" },
 ]
 
 [package.optional-dependencies]
@@ -1793,6 +1793,7 @@ standard = [
     { name = "docling-parse" },
     { name = "httpx" },
     { name = "huggingface-hub" },
+    { name = "jsonschema" },
     { name = "mail-parser" },
     { name = "marko" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or python_full_version >= '3.15'" },

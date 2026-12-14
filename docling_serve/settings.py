@@ -138,6 +138,9 @@ class DoclingServeSettings(BaseSettings):
     idle_unload_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
     enable_remote_services: bool = False
     allow_external_plugins: bool = False
+    # Security risk: lets every client act with the identity of the server on the
+    # storage that it can reach. See "Server identity" in docs/configuration.md.
+    allow_server_identity_for_tasks: bool = False
     allow_custom_vlm_config: bool = False
     allow_custom_picture_description_config: bool = False
     allow_custom_code_formula_config: bool = False

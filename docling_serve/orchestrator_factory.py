@@ -24,6 +24,7 @@ def _build_cm_config(settings: DoclingServeSettings | None = None):
         options_cache_size=settings.options_cache_size,
         enable_remote_services=settings.enable_remote_services,
         allow_external_plugins=settings.allow_external_plugins,
+        allow_server_identity_for_tasks=settings.allow_server_identity_for_tasks,
         max_num_pages=settings.max_num_pages,
         max_file_size=settings.max_file_size,
         queue_max_size=settings.queue_max_size,
@@ -191,6 +192,7 @@ def _build_rq_config():
         result_removal_delay=docling_serve_settings.result_removal_delay,
         presigned_config=_build_presigned_config(),
         allow_external_plugins=docling_serve_settings.allow_external_plugins,
+        allow_server_identity_for_tasks=docling_serve_settings.allow_server_identity_for_tasks,
     )
 
 
