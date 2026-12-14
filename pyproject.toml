@@ -34,7 +34,7 @@ requires-python = ">=3.11"
 dependencies = [
     "docling-slim[standard,service-client,models-remote,format-opendocument]>=2.152.0,<3.0.0",
     "docling-core>=2.103.0",
-    "docling-jobkit[rq,ray,vlm,azure,gcloudstorage,gdrive]>=3.10.0,<4",
+    "docling-jobkit[rq,ray,vlm,azure,gcloudstorage,gdrive]>=3.11.0,<4",
     "fastapi[standard]>=0.138.0,<1.0.0",
     "httpx~=0.28",
     "pydantic~=2.10",
@@ -232,7 +232,7 @@ rocm-sdk-device-gfx1151 = [
 ]
 
 # docling-slim = { git = "https://github.com/docling-project/docling/", rev = "main" }
-docling-jobkit = { git = "https://github.com/docling-project/docling-jobkit/", rev = "d710f444160340677d0bdc109bd982716dfcbf17" }
+# docling-jobkit = { git = "https://github.com/docling-project/docling-jobkit/", branch = "main" }
 # docling-jobkit = { path = "../docling-jobkit", editable = true }
 
 
