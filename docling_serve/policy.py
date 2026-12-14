@@ -48,6 +48,10 @@ from docling_jobkit.connectors.connector_factory import (
     get_source_connector_factory,
     get_target_connector_factory,
 )
+from docling_jobkit.connectors.errors import (
+    SourceConnectorConfigError,
+    TargetConnectorConfigError,
+)
 from docling_jobkit.convert.extraction_manager import (
     DocumentExtractionManager,
     DocumentExtractionManagerConfig,
@@ -260,6 +264,7 @@ class ServicePolicy:
     callbacks_enabled: bool
     custom_extraction_enabled: bool
     artifact_storage_enabled: bool
+    allow_server_identity_for_tasks: bool
     max_sources_per_request: int
     max_callbacks_per_request: int
     allowed_image_export_modes: frozenset[str]
@@ -565,6 +570,7 @@ def build_service_policy(
         callbacks_enabled=settings.enable_callbacks,
         custom_extraction_enabled=settings.allow_custom_extraction_config,
         artifact_storage_enabled=settings.artifact_storage_enabled,
+        allow_server_identity_for_tasks=settings.allow_server_identity_for_tasks,
         max_sources_per_request=settings.max_sources_per_request,
         max_callbacks_per_request=settings.max_callbacks_per_request,
         allowed_image_export_modes=allowed_image_export_modes,
@@ -731,6 +737,36 @@ def validate_source_kinds(
             )
 
 
+def validate_server_identity(
+    sources: Sequence[Any], targets: Sequence[Any], policy: ServicePolicy
+) -> None:
+    """Reject sources and targets that carry no credentials of their own.
+
+    Such a connector would act with the identity of the server, so a client could
+    use storage that only the server can access. The workers enforce the same rule;
+    this check reports it before the task is queued. Managed presigned storage is
+    operator configuration and is not affected.
+    """
+    if policy.allow_server_identity_for_tasks:
+        return
+    for role, items, factory in (
+        ("source", sources, policy.source_factory),
+        ("target", targets, policy.target_factory),
+    ):
+        for item in items:
+            if item.kind not in factory.registered_kinds:
+                continue
+            try:
+                config = factory.validate_config(item)
+            except (SourceConnectorConfigError, TargetConnectorConfigError):
+                continue  # Reported with its own message when the task is built.
+            if factory.uses_server_identity(config):
+                _reject(
+                    f"{role} kind '{item.kind}' requires explicit credentials in the "
+                    "request; use of the server identity is not enabled."
+                )
+
+
 def validate_callbacks(callbacks: Sequence[Any] | None, policy: ServicePolicy) -> None:
     """Reject callbacks when the server disables them or a request has too many.
 
@@ -790,6 +826,7 @@ def validate_convert_request(
         skip_source_kinds=_INLINE_SOURCE_KINDS,
     )
     validate_target_kind(request.target.kind, policy)
+    validate_server_identity(request.sources, [request.target], policy)
     _validate_presigned_target(request.target, policy)
     validate_source_target_pairing(request.sources, request.target, policy)
 
@@ -806,6 +843,7 @@ def validate_batch_convert_request(
     )
     for t in effective_targets:
         _validate_presigned_target(t, policy)
+    validate_server_identity(request.sources, effective_targets, policy)
 
     # `[None]` when no target was given: both fields are optional here, and an
     # expandable source still needs a storage target it can fan out into.
@@ -986,6 +1024,7 @@ def validate_chunk_request(
         skip_source_kinds=_INLINE_SOURCE_KINDS,
     )
     validate_target_kind(request.target.kind, policy)
+    validate_server_identity(request.sources, [request.target], policy)
     if isinstance(request.target, PresignedUrlTarget):
         _reject("presigned_url target is not supported for chunk endpoints.")
     validate_source_target_pairing(request.sources, request.target, policy)
