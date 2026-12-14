@@ -4,12 +4,15 @@ from urllib.parse import quote
 from fastapi import BackgroundTasks, Response
 from fastapi.responses import JSONResponse
 
+from docling.datamodel.service.extraction_compat import project_extraction_response
 from docling.datamodel.service.responses import (
     ChunkDocumentResponse,
     ChunkedDocumentResult,
     ConvertDocumentResponse,
     DoclingTaskResult,
     ExportResult,
+    ExtractDocumentResponse,
+    ExtractionTaskResult,
     PresignedArtifactResult,
     PresignedUrlConvertDocumentResponse,
     PresignedUrlConvertResponse,
@@ -48,6 +51,7 @@ async def prepare_response(
     orchestrator: BaseOrchestrator,
     background_tasks: BackgroundTasks,
     target_document_version: str | None = None,
+    target_extraction_version: str | None = None,
 ):
     response: (
         Response
@@ -55,8 +59,25 @@ async def prepare_response(
         | PresignedUrlConvertDocumentResponse
         | PresignedUrlConvertResponse
         | ChunkDocumentResponse
+        | ExtractDocumentResponse
     )
-    if isinstance(task_result.result, ExportResult):
+    if isinstance(task_result.result, ExtractionTaskResult):
+        response = ExtractDocumentResponse(
+            documents=task_result.result.documents,
+            processing_time=task_result.processing_time,
+            num_converted=task_result.num_converted,
+            num_succeeded=task_result.num_succeeded,
+            num_partially_succeeded=task_result.num_partially_succeeded,
+            num_failed=task_result.num_failed,
+        )
+        if target_extraction_version is not None:
+            native = response.model_dump(mode="json")
+            projected = project_extraction_response(native, target_extraction_version)
+            if projected != native:
+                # Emit the projected dict as-is; the response model would
+                # serialize the newer form again.
+                response = JSONResponse(projected)
+    elif isinstance(task_result.result, ExportResult):
         response = ConvertDocumentResponse(
             document=task_result.result.document,
             status=task_result.result.status,

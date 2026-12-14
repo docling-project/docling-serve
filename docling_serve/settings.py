@@ -149,6 +149,7 @@ class DoclingServeSettings(BaseSettings):
     allow_custom_layout_config: bool = False
     allow_custom_picture_classification_config: bool = False
     allow_custom_ocr_config: bool = False
+    allow_custom_extraction_config: bool = False
     show_version_info: bool = True
     enable_management_endpoints: bool = False
     debug_error_details: bool = False
@@ -368,6 +369,24 @@ class DoclingServeSettings(BaseSettings):
     custom_vlm_presets: dict[str, Any] = Field(default_factory=dict)
     allowed_vlm_engines: Optional[list[str]] = None
 
+    # Extraction Control
+    default_extraction_preset: str = "nuextract_2b"
+    allowed_extraction_presets: list[str] | None = None
+    custom_extraction_presets: dict[str, Any] = Field(default_factory=dict)
+    allowed_extraction_engines: list[str] | None = None
+    # Docling input format names, such as "pdf" or "image". docling-jobkit
+    # validates them when the server starts. This module must not import docling:
+    # it is also imported where only the dev dependencies are installed.
+    allowed_extraction_formats: list[str] | None = None
+    # Extraction input policy: limit the caller text that reaches the model.
+    allow_extraction_native_template: bool = False
+    allow_extraction_instructions: bool = True
+    max_extraction_instructions_length: int = Field(default=2000, ge=0)
+    max_extraction_schema_size: int = Field(default=65536, ge=1)
+    max_extraction_schema_keys: int = Field(default=500, ge=1)
+    max_extraction_schema_depth: int = Field(default=32, ge=1)
+    strip_extraction_schema_annotations: bool = False
+
     # Picture Description Control
     default_picture_description_preset: str = "smolvlm"
     allowed_picture_description_presets: Optional[list[str]] = None
@@ -459,6 +478,7 @@ class DoclingServeSettings(BaseSettings):
 
     @field_validator(
         "custom_vlm_presets",
+        "custom_extraction_presets",
         "custom_picture_description_presets",
         "custom_code_formula_presets",
         "custom_chart_extraction_presets",
@@ -489,6 +509,9 @@ class DoclingServeSettings(BaseSettings):
     @field_validator(
         "allowed_vlm_presets",
         "allowed_vlm_engines",
+        "allowed_extraction_presets",
+        "allowed_extraction_engines",
+        "allowed_extraction_formats",
         "allowed_picture_description_presets",
         "allowed_picture_description_engines",
         "allowed_code_formula_presets",
