@@ -155,6 +155,7 @@ requires-dist = ["torch", "einops"]
 
 [tool.uv]
 package = true
+exclude-newer = "7 days"
 default-groups = ["dev", "pypi"]
 conflicts = [
   [
