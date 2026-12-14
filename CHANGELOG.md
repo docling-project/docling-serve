@@ -1,3 +1,26 @@
+## [v1.43.0](https://github.com/docling-project/docling-serve/releases/tag/v1.43.0) - 2026-12-14
+
+### Feature
+
+* Add asynchronous extraction endpoint ([#695](https://github.com/docling-project/docling-serve/issues/695)) ([`6d5c178`](https://github.com/docling-project/docling-serve/commit/6d5c1785e447b59bfc1c4e60c421d0d2a5a8b094))
+* ASR presets for audio and video inputs ([#762](https://github.com/docling-project/docling-serve/issues/762)) ([`6922fe7`](https://github.com/docling-project/docling-serve/commit/6922fe72eb2e7ef898b8350c6d46a69c6180b1dc))
+* Support AWS identity for managed S3 artifact storage ([#825](https://github.com/docling-project/docling-serve/issues/825)) ([`c0188ee`](https://github.com/docling-project/docling-serve/commit/c0188ee554de1d6f4b934f100b9cdcbf1208f615))
+
+### Fix
+
+* Update locked dependencies ([#836](https://github.com/docling-project/docling-serve/issues/836)) ([`8d7980e`](https://github.com/docling-project/docling-serve/commit/8d7980e0a77f3443f0a6921fc47d7e117cc0e3eb))
+* Require explicit credentials in request sources and targets ([#831](https://github.com/docling-project/docling-serve/issues/831)) ([`1f35acb`](https://github.com/docling-project/docling-serve/commit/1f35acb428fb85d0c7533ce7198d8214abfa783b))
+* **image:** Install DejaVu Sans so non-embedded standard-14 PDF fonts render ([#835](https://github.com/docling-project/docling-serve/issues/835)) ([`41b960c`](https://github.com/docling-project/docling-serve/commit/41b960c05de94e8a600acb7d976f3aeb9e4d5d9b))
+
+### Docling libraries included in this release:
+- docling-core 2.110.0
+- docling-ibm-models 4.0.5
+- docling-jobkit 3.11.0
+- docling-mcp 3.5.1
+- docling-parse 7.29.1
+- docling-serve 1.43.0
+- docling-slim 2.159.0
+
 ## [v1.42.0](https://github.com/docling-project/docling-serve/releases/tag/v1.42.0) - 2026-12-10
 
 ### Feature
