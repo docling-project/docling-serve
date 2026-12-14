@@ -251,3 +251,26 @@ def test_extraction_lists_from_csv(monkeypatch):
     assert settings.allowed_extraction_presets == ["nuextract_2b", "lift"]
     assert settings.allowed_extraction_engines == ["api", "transformers"]
     assert settings.allowed_extraction_formats == [InputFormat.PDF, InputFormat.IMAGE]
+
+
+def test_asr_preset_settings_from_env(monkeypatch):
+    monkeypatch.setenv("DOCLING_SERVE_DEFAULT_ASR_PRESET", "whisper_turbo")
+    monkeypatch.setenv(
+        "DOCLING_SERVE_ALLOWED_ASR_PRESETS", "whisper_turbo, whisper_tiny"
+    )
+
+    settings = DoclingServeSettings()
+    assert settings.default_asr_preset == "whisper_turbo"
+    assert settings.allowed_asr_presets == ["whisper_turbo", "whisper_tiny"]
+
+
+def test_asr_allowed_presets_from_json(monkeypatch):
+    monkeypatch.setenv("DOCLING_SERVE_ALLOWED_ASR_PRESETS", '["whisper_small"]')
+
+    assert DoclingServeSettings().allowed_asr_presets == ["whisper_small"]
+
+
+def test_asr_preset_defaults():
+    settings = DoclingServeSettings()
+    assert settings.default_asr_preset == "default"
+    assert settings.allowed_asr_presets is None
