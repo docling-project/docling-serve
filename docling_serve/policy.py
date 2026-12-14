@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from fastapi import HTTPException, status
 from pydantic import BaseModel, Field, JsonValue, create_model
 
-from docling.datamodel.base_models import FormatToExtensions
+from docling.datamodel.base_models import FormatToExtensions, InputFormat
 from docling.datamodel.extraction import ExtractionSpec
 from docling.datamodel.extraction_options import ChannelSelection
 from docling.datamodel.pipeline_options import VlmExtractionPipelineOptions
@@ -546,7 +546,11 @@ def build_service_policy(
             allow_external_plugins=settings.allow_external_plugins,
             max_num_pages=settings.max_num_pages,
             max_file_size=settings.max_file_size,
-            allowed_formats=settings.allowed_extraction_formats,
+            allowed_formats=(
+                [InputFormat(f) for f in settings.allowed_extraction_formats]
+                if settings.allowed_extraction_formats is not None
+                else None
+            ),
             default_extraction_preset=settings.default_extraction_preset,
             allowed_extraction_presets=settings.allowed_extraction_presets,
             custom_extraction_presets=settings.custom_extraction_presets,

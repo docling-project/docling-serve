@@ -19,8 +19,6 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from docling.datamodel.base_models import InputFormat
-
 _log = logging.getLogger(__name__)
 
 # Settings renamed in the Ray engine, mapped to their replacement.
@@ -376,7 +374,10 @@ class DoclingServeSettings(BaseSettings):
     allowed_extraction_presets: list[str] | None = None
     custom_extraction_presets: dict[str, Any] = Field(default_factory=dict)
     allowed_extraction_engines: list[str] | None = None
-    allowed_extraction_formats: list[InputFormat] | None = None
+    # Docling input format names, such as "pdf" or "image". docling-jobkit
+    # validates them when the server starts. This module must not import docling:
+    # it is also imported where only the dev dependencies are installed.
+    allowed_extraction_formats: list[str] | None = None
     # Extraction input policy: limit the caller text that reaches the model.
     allow_extraction_native_template: bool = False
     allow_extraction_instructions: bool = True

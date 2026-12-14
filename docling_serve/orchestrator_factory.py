@@ -14,6 +14,7 @@ _log = logging.getLogger(__name__)
 
 
 def _build_cm_config(settings: DoclingServeSettings | None = None):
+    from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import ProcessingPipeline
     from docling_jobkit.convert.manager import DoclingConverterManagerConfig
 
@@ -50,7 +51,11 @@ def _build_cm_config(settings: DoclingServeSettings | None = None):
         allowed_extraction_presets=settings.allowed_extraction_presets,
         custom_extraction_presets=settings.custom_extraction_presets,
         allowed_extraction_engines=settings.allowed_extraction_engines,
-        allowed_extraction_formats=settings.allowed_extraction_formats,
+        allowed_extraction_formats=(
+            [InputFormat(f) for f in settings.allowed_extraction_formats]
+            if settings.allowed_extraction_formats is not None
+            else None
+        ),
         allow_custom_extraction_config=settings.allow_custom_extraction_config,
         strip_extraction_schema_annotations=settings.strip_extraction_schema_annotations,
         # Picture Description Control
