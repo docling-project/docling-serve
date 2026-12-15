@@ -18,9 +18,10 @@ from docling.datamodel.service.options import ConvertDocumentsOptions
 from docling_jobkit.datamodel.task import Task
 
 from docling_serve.policy import build_service_policy, validate_convert_options
-from docling_serve.settings import DoclingServeSettings
+from docling_serve.settings import DoclingServeSettings, docling_serve_settings
 
 OCR_CUSTOM_CONFIG = {"kind": "easyocr", "lang": ["rs_cyrillic", "en"]}
+CHART_CUSTOM_CONFIG = {"model_spec": {"name": "chart-model"}}
 
 # option name -> setting that enables it
 CUSTOM_CONFIG_SETTINGS = {
@@ -138,3 +139,30 @@ async def test_ocr_custom_config_enqueued_when_allowed(monkeypatch):
     assert source.status_code == 200
     assert file.status_code == 200
     assert len(orchestrator.enqueued) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path, field",
+    [
+        ("/v1/convert/file/async", "chart_extraction_custom_config"),
+        ("/v1/chunk/hybrid/file/async", "convert_chart_extraction_custom_config"),
+    ],
+)
+async def test_chart_extraction_custom_config_form_field_is_enqueued_as_an_object(
+    monkeypatch, path: str, field: str
+):
+    monkeypatch.setattr(
+        docling_serve_settings, "allow_custom_chart_extraction_config", True
+    )
+    client, orchestrator = _make_client(monkeypatch, allow_custom_ocr_config=False)
+    form = _file_form()
+    form["data"] = {field: json.dumps(CHART_CUSTOM_CONFIG)}
+    async with client:
+        response = await client.post(path, **form)
+
+    assert response.status_code == 200
+    (enqueued,) = orchestrator.enqueued
+    assert enqueued["convert_options"].chart_extraction_custom_config == (
+        CHART_CUSTOM_CONFIG
+    )
