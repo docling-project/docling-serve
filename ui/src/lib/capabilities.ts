@@ -13,9 +13,27 @@ export interface StageCapabilities {
   presets: PresetInfo[];
 }
 
+/** Operator limits on the extraction spec, checked before a task is queued. */
+export interface ExtractionInputCapabilities {
+  allow_native_template: boolean;
+  allow_instructions: boolean;
+  max_instructions_length: number;
+  max_schema_size: number;
+  max_schema_keys: number;
+  max_schema_depth: number;
+  formats: string[];
+}
+
+export interface ExtractionCapabilities extends StageCapabilities {
+  /** Missing on servers older than the extraction input policy. */
+  input?: ExtractionInputCapabilities;
+}
+
 export interface Capabilities {
   versions?: Record<string, string> | null;
   stages: Record<string, StageCapabilities>;
+  /** Set only when the deployment runs extraction (Ray engine). */
+  extraction?: ExtractionCapabilities | null;
   sources: string[];
   targets: { allowed: string[]; default: string };
   output_formats: string[];
@@ -44,6 +62,16 @@ export const TARGET_LABELS: Record<ResultTarget, string> = {
   zip: "Zip archive",
   inbody: "Inline JSON",
 };
+
+/** Targets of an extraction request that the UI can display. Zip is not one. */
+export const EXTRACTION_TARGETS = ["inbody", "presigned_url"] as const;
+export type ExtractionTarget = (typeof EXTRACTION_TARGETS)[number];
+
+export function availableExtractionTargets(capabilities: Capabilities | null): ExtractionTarget[] {
+  return availableTargets(capabilities).filter((target): target is ExtractionTarget =>
+    (EXTRACTION_TARGETS as readonly string[]).includes(target),
+  );
+}
 
 export function availableTargets(capabilities: Capabilities | null): ResultTarget[] {
   if (!capabilities) return [...RESULT_TARGETS];

@@ -235,7 +235,7 @@ export function ConvertView({ capabilities, fields }: Props) {
   );
 }
 
-function errorMessage(error: unknown): string {
+export function errorMessage(error: unknown): string {
   if (error instanceof DoclingHttpError && error.status === 401) {
     return "The server rejected the request: an API key is required. Set it in the header.";
   }
@@ -276,7 +276,7 @@ function EmptyState({ selected, onPick }: { selected?: string; onPick: (url: str
 }
 
 /** Tracks files dragged over the whole page and hands a dropped file to `onDrop`. */
-function usePageFileDrop(onDrop: (file: File) => void): boolean {
+export function usePageFileDrop(onDrop: (file: File) => void): boolean {
   const [dragging, setDragging] = useState(false);
   const handler = useRef(onDrop);
   handler.current = onDrop;
@@ -321,19 +321,25 @@ function usePageFileDrop(onDrop: (file: File) => void): boolean {
   return dragging;
 }
 
-function DropOverlay() {
+export function DropOverlay({
+  title = "Drop to convert",
+  detail = "The file becomes the input of the next conversion.",
+}: {
+  title?: string;
+  detail?: string;
+}) {
   return (
     <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm">
       <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-brand bg-card px-12 py-10 text-center shadow-lg">
         <FileUp className="size-10 text-brand" />
-        <p className="text-lg font-semibold">Drop to convert</p>
-        <p className="text-sm text-muted-foreground">The file becomes the input of the next conversion.</p>
+        <p className="text-lg font-semibold">{title}</p>
+        <p className="text-sm text-muted-foreground">{detail}</p>
       </div>
     </div>
   );
 }
 
-function Progress({ status }: { status?: TaskStatusResponse }) {
+export function Progress({ status }: { status?: TaskStatusResponse }) {
   const meta = status?.task_meta;
   return (
     <div className="flex min-h-[45vh] flex-col items-center justify-center gap-3 text-center">

@@ -51,6 +51,7 @@ export interface FieldSpec {
 }
 
 const OPTIONS_SCHEMA = "ConvertDocumentsOptions";
+export const EXTRACT_OPTIONS_SCHEMA = "ExtractDocumentsOptions";
 
 function resolve(schema: JsonSchema, doc: OpenApiDocument): JsonSchema {
   if (schema.$ref) {
@@ -116,8 +117,9 @@ function toField(name: string, raw: JsonSchema, doc: OpenApiDocument): FieldSpec
   return base;
 }
 
-export function optionFields(doc: OpenApiDocument | null): FieldSpec[] {
-  const schema = doc?.components?.schemas?.[OPTIONS_SCHEMA];
+/** Form fields of an options model of the OpenAPI document, by schema name. */
+export function optionFields(doc: OpenApiDocument | null, schemaName = OPTIONS_SCHEMA): FieldSpec[] {
+  const schema = doc?.components?.schemas?.[schemaName];
   if (!doc || !schema?.properties) return [];
   return Object.entries(schema.properties)
     .filter(([, property]) => !property.deprecated)
