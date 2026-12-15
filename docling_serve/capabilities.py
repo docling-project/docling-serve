@@ -21,7 +21,7 @@ from docling_serve.policy import (
     StagePolicy,
     resolve_default_target,
 )
-from docling_serve.settings import AsyncEngine, DoclingServeSettings
+from docling_serve.settings import DoclingServeSettings
 
 
 class PresetInfo(BaseModel):
@@ -98,9 +98,8 @@ class FeatureCapabilities(BaseModel):
 class CapabilitiesResponse(BaseModel):
     versions: dict[str, str] | None = None
     stages: dict[str, StageCapabilities]
-    extraction: ExtractionCapabilities | None = Field(
-        default=None,
-        description="Extraction presets; set only when the deployment runs extraction.",
+    extraction: ExtractionCapabilities = Field(
+        description="Extraction presets, accepted formats and input limits.",
     )
     sources: list[str]
     targets: TargetCapabilities
@@ -198,12 +197,7 @@ def _describe_extraction_preset(preset_id: str) -> dict[str, str]:
     return info
 
 
-def _extraction_capabilities(
-    settings: DoclingServeSettings, policy: ServicePolicy
-) -> ExtractionCapabilities | None:
-    # Only the Ray engine runs extraction; the endpoint answers 501 elsewhere.
-    if settings.eng_kind != AsyncEngine.RAY:
-        return None
+def _extraction_capabilities(policy: ServicePolicy) -> ExtractionCapabilities:
     config = policy.extraction_manager.config
     custom_ids = set(config.custom_extraction_presets)
     preset_ids = config.allowed_extraction_presets
@@ -267,7 +261,7 @@ def build_capabilities(
             else None
         ),
         stages=_build_stages(policy),
-        extraction=_extraction_capabilities(settings, policy),
+        extraction=_extraction_capabilities(policy),
         sources=sorted(policy.allowed_source_types),
         targets=TargetCapabilities(
             allowed=sorted(policy.allowed_target_types),

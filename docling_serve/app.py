@@ -696,14 +696,6 @@ def create_app():  # noqa: C901
         tenant_id: str | None = None,
         target_extraction_version: str | None = None,
     ) -> Task:
-        if docling_serve_settings.eng_kind != AsyncEngine.RAY:
-            raise HTTPException(
-                status_code=status.HTTP_501_NOT_IMPLEMENTED,
-                detail=(
-                    "Extraction is not implemented for the configured "
-                    f"'{docling_serve_settings.eng_kind.value}' engine."
-                ),
-            )
         # Synchronous schema preflight on the event loop. Docling bounds $ref
         # expansion (tens of ms at worst); move this to a thread if it grows.
         validate_extract_request(request, service_policy)

@@ -283,6 +283,7 @@ schemas (unless `DOCLING_SERVE_ENABLE_API_DOCS=false`). Plugin installation or p
 
 - `stages`: for each model stage (OCR, layout, table structure, VLM pipeline, picture description and classification, code/formula, chart extraction, chunking), the request option that selects the preset, the allowed presets with their name and description, the preset `default` resolves to, and whether a custom config is allowed (`custom_config_option`). A stage that only runs in pipelines the deployment does not allow is left out: OCR, layout and table structure belong to the `standard` pipeline, and the VLM pipeline stage to `vlm`. The same presets are enforced on requests: a preset that is not listed is rejected with a 422.
 - `sources`, `targets` (with the default target), `output_formats`, `image_export_modes` and `pipelines` (with the pipeline used when a request omits `pipeline`).
+- `extraction`: the presets for `POST /v1/extract/source/async`, the accepted input formats, and the limits on the extraction spec (`input`). Every compute engine runs extraction.
 - `limits` (for example `max_file_size` and `max_images_scale`) and `features` (for example whether an API key is required and whether artifact storage is enabled).
 
 The endpoint needs no API key. Custom presets are listed by id only, never with their configuration. Disable it with `DOCLING_SERVE_ENABLE_CAPABILITIES_ENDPOINT=false`.
