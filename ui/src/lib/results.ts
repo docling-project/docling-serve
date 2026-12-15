@@ -97,9 +97,7 @@ export const decodeText = (bytes: Uint8Array) => TEXT_DECODER.decode(bytes);
 function stem(filename: string): string {
   const base = filename.split("/").pop() ?? filename;
   const dot = base.lastIndexOf(".");
-  const name = dot > 0 ? base.slice(0, dot) : base;
-  // Chunks are written as `{stem}.chunks.jsonl`: group them with the document.
-  return name.endsWith(".chunks") ? name.slice(0, -".chunks".length) : name;
+  return dot > 0 ? base.slice(0, dot) : base;
 }
 
 function extensionOf(path: string): string {
@@ -196,7 +194,11 @@ export function fromZip(result: RawServiceResult, sourceName: string): Conversio
       continue;
     }
     const fileName = path.split("/").pop() ?? path;
-    const key = stem(fileName);
+    const name = stem(fileName);
+    // Only chunk exports add the .chunks suffix to the source stem.
+    const key = format === "chunks" && name.endsWith(".chunks")
+      ? name.slice(0, -".chunks".length)
+      : name;
     const files = byDocument.get(key) ?? [];
     files.push(staticFile(fileName, format, bytes));
     byDocument.set(key, files);
