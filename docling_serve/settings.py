@@ -219,6 +219,10 @@ class DoclingServeSettings(BaseSettings):
     eng_rq_redis_gate_status_poll_wait_timeout: float = 5.0
     eng_rq_zombie_reaper_interval: float = 300.0
     eng_rq_zombie_reaper_max_age: float = 3600.0
+    # Worker specific settings
+    eng_rq_worker_burst: bool = False
+    eng_rq_worker_max_jobs: Optional[int] = None  # num jobs before shutdown
+    eng_rq_worker_max_idle_time: Optional[int] = None  # seconds idle before shutdown
     # Fair Ray engine
     # Redis Configuration
     eng_ray_redis_url: str = ""

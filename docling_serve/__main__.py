@@ -534,7 +534,11 @@ def rq_worker() -> Any:
         enable_otlp_metrics=docling_serve_settings.otel_enable_otlp_metrics,
     )
     try:
-        worker.work()
+        worker.work(
+            burst=docling_serve_settings.eng_rq_worker_burst,
+            max_jobs=docling_serve_settings.eng_rq_worker_max_jobs,
+            max_idle_time=docling_serve_settings.eng_rq_worker_max_idle_time,
+        )
     finally:
         if meter_provider is not None:
             meter_provider.shutdown()
