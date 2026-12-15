@@ -1,0 +1,3 @@
+libgomp
+gcc
+python3.14-devel
