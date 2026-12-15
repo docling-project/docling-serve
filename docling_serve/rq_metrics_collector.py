@@ -7,16 +7,18 @@ from collections.abc import Iterable
 from prometheus_client import Summary
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 from prometheus_client.registry import REGISTRY, Collector
-from redis import Redis
 from redis.exceptions import RedisError
 from rq import Queue, Worker
 from rq.job import JobStatus
+
+from docling_jobkit.redis_urls import create_sync_client
 
 logger = logging.getLogger(__name__)
 
 
 def get_redis_connection(url: str):
-    return Redis.from_url(url)
+    # Sentinel-aware client factory (handles redis+sentinel:// URLs).
+    return create_sync_client(url)
 
 
 def get_workers_stats(connection):
