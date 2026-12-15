@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -784,12 +785,48 @@ def validate_server_identity(
                 )
 
 
+def _validate_callback_url(callback: Any) -> None:
+    """Reject callback URLs the server must not reach out to.
+
+    Only http/https schemes are allowed, and the host must not be a private,
+    unspecified, loopback, link-local, multicast or reserved IP literal.
+    Blocking these at the gate stops callback-based SSRF (e.g. cloud metadata
+    at 169.254.0.0/16). `is_unspecified` (0.0.0.0, ::) is explicit because
+    ``ipaddress.is_private`` only covers it on Python 3.14+.
+    Hostnames pass through here: their address is only known at request time
+    (and can rebind), so they cannot be reliably blocked at validation.
+    shortcut: hostnames are not blocked; upgrade when per-request DNS
+    resolution can be applied before the outbound callback is issued.
+    """
+    url = str(callback.url)
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https"):
+        _reject(
+            f"Callback URL scheme '{parts.scheme}' is not allowed; use http or https."
+        )
+    try:
+        address = ipaddress.ip_address(parts.hostname or "")
+    except ValueError:
+        return
+    if (
+        address.is_private
+        or address.is_unspecified
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_reserved
+    ):
+        _reject(f"Callback URL targets a restricted address: {url}")
+
+
 def validate_callbacks(callbacks: Sequence[Any] | None, policy: ServicePolicy) -> None:
     """Reject callbacks when the server disables them or a request has too many.
 
     Callbacks make the server send requests to URLs chosen by the client, so
     operators can turn them off (``DOCLING_SERVE_ENABLE_CALLBACKS=false``).
     The count limit bounds how many outbound requests one task can cause.
+    Each callback URL is also screened so the server cannot be turned into an
+    SSRF oracle against private/link-local addresses.
     """
     if not callbacks:
         return
@@ -800,6 +837,8 @@ def validate_callbacks(callbacks: Sequence[Any] | None, policy: ServicePolicy) -
             f"Too many callbacks: {len(callbacks)} exceeds the "
             f"maximum of {policy.max_callbacks_per_request}."
         )
+    for callback in callbacks:
+        _validate_callback_url(callback)
 
 
 def _validate_common(

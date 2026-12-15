@@ -155,3 +155,49 @@ async def test_callbacks_within_limit_reach_the_orchestrator(monkeypatch):
         MAX_CALLBACKS,
         MAX_CALLBACKS,
     ]
+
+
+_BLOCKED_CALLBACK_URLS = [
+    "http://127.0.0.1/",
+    "http://169.254.169.254/",
+    "http://10.0.0.1/",
+    "http://172.16.0.1/",
+    "http://192.168.1.1/",
+    "http://0.0.0.0/",
+    "http://[::]/",
+    "http://[::1]/",
+    "http://[fe80::1]/",
+    "ftp://example.com/done",
+    "file:///etc/passwd",
+]
+
+_ALLOWED_CALLBACK_URLS = [
+    "https://hooks.example.com/done",
+    "http://hooks.internal.svc/done",
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", _BLOCKED_CALLBACK_URLS)
+async def test_callback_rejects_restricted_urls(monkeypatch, url):
+    client, orchestrator = _make_client(monkeypatch, enable_callbacks=True)
+    payload = _source_payload(1)
+    payload["callbacks"] = [{"url": url}]
+    async with client:
+        response = await client.post("/v1/convert/source/async", json=payload)
+
+    assert response.status_code == 422
+    assert orchestrator.enqueued == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", _ALLOWED_CALLBACK_URLS)
+async def test_callback_allows_public_urls(monkeypatch, url):
+    client, orchestrator = _make_client(monkeypatch, enable_callbacks=True)
+    payload = _source_payload(1)
+    payload["callbacks"] = [{"url": url}]
+    async with client:
+        response = await client.post("/v1/convert/source/async", json=payload)
+
+    assert response.status_code == 200
+    assert len(orchestrator.enqueued) == 1
