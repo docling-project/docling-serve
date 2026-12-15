@@ -184,15 +184,14 @@ def test_ui_is_disabled_by_default(make_client) -> None:
     assert client.get("/ui/").status_code == 404
 
 
-def test_extraction_is_advertised_only_on_ray() -> None:
+@pytest.mark.parametrize("engine", list(AsyncEngine))
+def test_extraction_is_advertised_on_every_engine(engine: AsyncEngine) -> None:
     settings = DoclingServeSettings(
         allowed_extraction_presets=["nuextract_2b", "in-house"],
         custom_extraction_presets={"in-house": SECRET_EXTRACTION_PRESET},
     )
+    settings.eng_kind = engine
     policy = build_service_policy(settings)
-    assert build_capabilities(settings, policy).extraction is None
-
-    settings.eng_kind = AsyncEngine.RAY
     capabilities = build_capabilities(settings, policy)
 
     extraction = capabilities.extraction
@@ -225,7 +224,6 @@ def test_extraction_capabilities_report_the_input_policy() -> None:
         allowed_extraction_formats=["pdf", "image"],
     )
     policy = build_service_policy(settings)
-    settings.eng_kind = AsyncEngine.RAY
 
     extraction = build_capabilities(settings, policy).extraction
 
@@ -244,7 +242,6 @@ def test_extraction_capabilities_report_the_input_policy() -> None:
 def test_extraction_capabilities_default_input_policy_is_strict() -> None:
     settings = DoclingServeSettings()
     policy = build_service_policy(settings)
-    settings.eng_kind = AsyncEngine.RAY
 
     extraction = build_capabilities(settings, policy).extraction
 

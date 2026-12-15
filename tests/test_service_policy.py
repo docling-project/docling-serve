@@ -1025,33 +1025,6 @@ async def test_ray_extract_endpoint_enqueues_one_destination_with_spec(
     assert [target.kind for target in request["targets"]] == ["inbody"]
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("engine", [AsyncEngine.LOCAL, AsyncEngine.RQ])
-async def test_unsupported_engine_rejects_extraction_before_enqueue(
-    monkeypatch, engine
-):
-    monkeypatch.setattr(docling_serve_settings, "eng_kind", engine)
-    orchestrator = SimpleNamespace(enqueue=AsyncMock())
-    app = create_app()
-    app.dependency_overrides[get_async_orchestrator] = lambda: orchestrator
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        response = await client.post(
-            "/v1/extract/source/async",
-            json={
-                "extraction_spec": {"json_schema": {"type": "object"}},
-                "options": {},
-                "sources": [{"kind": "http", "url": "https://example.com/test.pdf"}],
-            },
-        )
-
-    assert response.status_code == 501
-    assert f"'{engine.value}' engine" in response.json()["detail"]
-    orchestrator.enqueue.assert_not_awaited()
-
-
 @pytest.mark.parametrize("allowed", [["tesseract"], None])
 def test_omitted_ocr_preset_reaches_the_converter_as_the_configured_default(allowed):
     from docling.datamodel.pipeline_options import TesseractCliOcrOptions

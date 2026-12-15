@@ -50,8 +50,10 @@ def _allow_native_template(monkeypatch):
     )
 
 
-@pytest.fixture
-def extraction_app(monkeypatch):
+@pytest.fixture(params=list(AsyncEngine), ids=lambda engine: engine.value)
+def extraction_app(request, monkeypatch):
+    # The app is built offline (no Redis, no Ray). The configured engine is
+    # set for the requests, so every admission check runs once per engine.
     monkeypatch.setattr(docling_serve_settings, "eng_kind", AsyncEngine.LOCAL)
     monkeypatch.setattr(docling_serve_settings, "api_key", "stage10-key")
     orchestrator = SimpleNamespace(
@@ -62,7 +64,7 @@ def extraction_app(monkeypatch):
     )
     app = create_app()
     app.dependency_overrides[get_async_orchestrator] = lambda: orchestrator
-    monkeypatch.setattr(docling_serve_settings, "eng_kind", AsyncEngine.RAY)
+    monkeypatch.setattr(docling_serve_settings, "eng_kind", request.param)
     return app, orchestrator
 
 
@@ -268,12 +270,8 @@ async def test_incompatible_requests_fail_before_queue(
     orchestrator.enqueue.assert_not_awaited()
 
 
-@pytest.mark.parametrize("engine", [AsyncEngine.LOCAL, AsyncEngine.RQ])
-async def test_non_ray_engine_returns_501_before_queue(
-    extraction_app, monkeypatch, engine
-):
+async def test_every_engine_queues_an_extraction_task(extraction_app):
     app, orchestrator = extraction_app
-    monkeypatch.setattr(docling_serve_settings, "eng_kind", engine)
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
@@ -285,7 +283,55 @@ async def test_non_ray_engine_returns_501_before_queue(
                 "sources": [{"kind": "http", "url": "https://example.com/test.pdf"}],
             },
         )
-    assert response.status_code == 501, response.text
+    assert response.status_code == 200, response.text
+    assert response.json()["task_id"] == "extract"
+    orchestrator.enqueue.assert_awaited_once()
+    kwargs = orchestrator.enqueue.await_args.kwargs
+    assert kwargs["task_type"] == TaskType.EXTRACT
+    assert kwargs["extract_spec"].json_schema == SCHEMA
+
+
+def _nested_schema(levels: int) -> dict:
+    schema: dict = {"type": "string"}
+    for _ in range(levels):
+        schema = {"type": "object", "properties": {"a": schema}}
+    return schema
+
+
+@pytest.mark.parametrize("engine", list(AsyncEngine), ids=lambda e: e.value)
+@pytest.mark.parametrize(
+    "spec, message",
+    [
+        ({"json_schema": SCHEMA, **NATIVE}, "native_template is disabled"),
+        ({"json_schema": SCHEMA, "instructions": "x" * 101}, "101 characters"),
+        ({"json_schema": _nested_schema(6)}, "levels deep"),
+    ],
+)
+async def test_input_policy_applies_on_every_engine(monkeypatch, engine, spec, message):
+    monkeypatch.setattr(
+        docling_serve_settings, "allow_extraction_native_template", False
+    )
+    monkeypatch.setattr(
+        docling_serve_settings, "max_extraction_instructions_length", 100
+    )
+    monkeypatch.setattr(docling_serve_settings, "max_extraction_schema_depth", 4)
+    monkeypatch.setattr(docling_serve_settings, "eng_kind", AsyncEngine.LOCAL)
+    orchestrator = SimpleNamespace(enqueue=AsyncMock())
+    app = create_app()
+    app.dependency_overrides[get_async_orchestrator] = lambda: orchestrator
+    monkeypatch.setattr(docling_serve_settings, "eng_kind", engine)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/extract/source/async",
+            json={
+                "extraction_spec": spec,
+                "sources": [{"kind": "http", "url": "https://example.com/test.pdf"}],
+            },
+        )
+    assert response.status_code == 422, response.text
+    assert message in response.text
     orchestrator.enqueue.assert_not_awaited()
 
 
@@ -488,7 +534,6 @@ async def test_custom_decoder_mode_preflight(
     )
     app = create_app()
     app.dependency_overrides[get_async_orchestrator] = lambda: orchestrator
-    monkeypatch.setattr(docling_serve_settings, "eng_kind", AsyncEngine.RAY)
     target = {**NATIVE, **({"json_schema": schema} if schema is not None else {})}
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
@@ -707,7 +752,6 @@ async def test_api_transport_incompatibility_fails_before_queue(
     orchestrator = SimpleNamespace(enqueue=AsyncMock())
     app = create_app()
     app.dependency_overrides[get_async_orchestrator] = lambda: orchestrator
-    monkeypatch.setattr(docling_serve_settings, "eng_kind", AsyncEngine.RAY)
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
