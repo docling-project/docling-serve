@@ -49,6 +49,8 @@ RUN npm run build -- --outDir /ui/dist
 
 FROM ${BASE_IMAGE} AS docling-base
 
+ARG UV_SYNC_EXTRA_ARGS
+
 ###################################################################################################
 # OS Layer                                                                                        #
 ###################################################################################################
@@ -56,8 +58,13 @@ FROM ${BASE_IMAGE} AS docling-base
 USER 0
 
 RUN --mount=type=bind,source=os-packages.txt,target=/tmp/os-packages.txt \
+    --mount=type=bind,source=os-packages-rocm.txt,target=/tmp/os-packages-rocm.txt \
+    EXTRA_OS_PACKAGES="" && \
+    case " ${UV_SYNC_EXTRA_ARGS} " in \
+        *rocm*) EXTRA_OS_PACKAGES="$(cat /tmp/os-packages-rocm.txt)" ;; \
+    esac && \
     microdnf -y update --nodocs --setopt=install_weak_deps=0 && \
-    microdnf -y install --nodocs --setopt=install_weak_deps=0 $(cat /tmp/os-packages.txt) && \
+    microdnf -y install --nodocs --setopt=install_weak_deps=0 $(cat /tmp/os-packages.txt) ${EXTRA_OS_PACKAGES} && \
     microdnf -y clean all && \
     rm -rf /var/cache/dnf /var/cache/yum
 
