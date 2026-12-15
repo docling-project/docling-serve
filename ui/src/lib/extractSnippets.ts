@@ -1,5 +1,5 @@
 import { apiBaseUrl } from "./api";
-import { ACCEPT_EXTRACTION_VERSION_HEADER, EXTRACTION_RESULT_VERSION, type ExtractionSpec } from "./extract";
+import { ACCEPT_DOCLING_EXTRACTION_VERSION_HEADER, EXTRACTION_RESULT_VERSION, type ExtractionSpec } from "./extract";
 import { pythonLiteral, shellQuote } from "./snippets";
 
 export interface ExtractRequestDescription {
@@ -32,7 +32,7 @@ export function extractCurlSnippet(request: ExtractRequestDescription): string {
   const base = apiBaseUrl();
   const headers = [
     "  -H 'Content-Type: application/json'",
-    `  -H '${ACCEPT_EXTRACTION_VERSION_HEADER}: ${EXTRACTION_RESULT_VERSION}'`,
+    `  -H '${ACCEPT_DOCLING_EXTRACTION_VERSION_HEADER}: ${EXTRACTION_RESULT_VERSION}'`,
     // Double quotes: the shell must expand the variable to the key.
     ...(request.apiKeyRequired ? ['  -H "X-Api-Key: $DOCLING_SERVE_API_KEY"'] : []),
   ];
@@ -62,8 +62,8 @@ export function extractCurlSnippet(request: ExtractRequestDescription): string {
 export function extractPythonSnippet(request: ExtractRequestDescription): string {
   const base = apiBaseUrl();
   const headers = request.apiKeyRequired
-    ? `headers = {\n    "X-Api-Key": os.environ["DOCLING_SERVE_API_KEY"],\n    "${ACCEPT_EXTRACTION_VERSION_HEADER}": "${EXTRACTION_RESULT_VERSION}",\n}`
-    : `headers = {"${ACCEPT_EXTRACTION_VERSION_HEADER}": "${EXTRACTION_RESULT_VERSION}"}`;
+    ? `headers = {\n    "X-Api-Key": os.environ["DOCLING_SERVE_API_KEY"],\n    "${ACCEPT_DOCLING_EXTRACTION_VERSION_HEADER}": "${EXTRACTION_RESULT_VERSION}",\n}`
+    : `headers = {"${ACCEPT_DOCLING_EXTRACTION_VERSION_HEADER}": "${EXTRACTION_RESULT_VERSION}"}`;
   const payload = body(request);
   const fileRead =
     request.source.kind === "file"

@@ -1,4 +1,4 @@
-import type { PresignedUrlConvertResponse, TaskStatusResponse } from "@docling/docling-client";
+import type { DoclingJob, TaskStatusResponse } from "@docling/docling-client";
 import { Copy, Link2, Play, RotateCcw, ScanSearch, Settings2, Sparkles, Square } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { createClient } from "@/lib/api";
 import {
   availableExtractionTargets,
   type Capabilities,
@@ -34,15 +35,10 @@ import {
   TARGET_LABELS,
 } from "@/lib/capabilities";
 import {
-  type ExtractDocumentResponse,
+  extractErrorMessage,
   type ExtractionOutcome,
-  type ExtractSource,
-  fileToBase64,
   fromInBodyExtraction,
   fromPresignedExtraction,
-  getTaskResult,
-  submitExtract,
-  watchTask,
 } from "@/lib/extract";
 import { editorFromFields, type EditorState, specFromEditor } from "@/lib/extractionEditor";
 import { SCHEMA_TEMPLATES } from "@/lib/extractionSchema";
@@ -140,43 +136,40 @@ export function ExtractView({ capabilities, extraction, fields }: Props) {
     setRun({ phase: "running" });
 
     try {
-      const sourceItem: ExtractSource =
-        source.kind === "file"
-          ? {
-              kind: "file",
-              filename: source.file.name,
-              base64_string: await fileToBase64(source.file, controller.signal),
-            }
-          : { kind: "http", url: source.url };
-      const first = await submitExtract(
-        { extraction_spec: spec, sources: [sourceItem], options, target: { kind: target } },
-        controller.signal,
-      );
-      let last: TaskStatusResponse = first;
-      setRun({ phase: "running", status: last });
-      for await (const status of watchTask(first.task_id, controller.signal)) {
-        last = status;
-        setRun({ phase: "running", status });
-      }
-      if (last.task_status === "failure") {
-        throw new Error(last.failure?.message ?? last.error_message ?? "The extraction failed.");
-      }
+      const client = createClient();
+      // The client sends a local file as a base64 `file` source: there is no multipart extract endpoint.
+      const input = source.kind === "file" ? { data: source.file, filename: source.file.name } : source.url;
+      const submit = { options, signal: controller.signal };
+      const follow = async <T,>(job: DoclingJob<T>): Promise<T> => {
+        let last: TaskStatusResponse = job.status;
+        setRun({ phase: "running", status: last });
+        for await (const status of job.watch({ signal: controller.signal })) {
+          last = status;
+          setRun({ phase: "running", status });
+        }
+        if (last.task_status === "failure") {
+          throw new Error(last.failure?.message ?? last.error_message ?? "The extraction failed.");
+        }
+        return job.getResult({ signal: controller.signal });
+      };
 
-      let outcome: ExtractionOutcome;
-      if (target === "presigned_url") {
-        const result = await getTaskResult<PresignedUrlConvertResponse>(first.task_id, controller.signal);
-        outcome = await fromPresignedExtraction(result, controller.signal);
-      } else {
-        const result = await getTaskResult<ExtractDocumentResponse>(first.task_id, controller.signal);
-        outcome = fromInBodyExtraction(result);
-      }
+      // An explicit target: the client then does not try presigned first and fall back to in-body.
+      const outcome: ExtractionOutcome =
+        target === "presigned_url"
+          ? await fromPresignedExtraction(
+              await follow(await client.submitExtract(input, spec, { ...submit, target: { kind: "presigned_url" } })),
+              controller.signal,
+            )
+          : fromInBodyExtraction(
+              await follow(await client.submitExtract(input, spec, { ...submit, target: { kind: "inbody" } })),
+            );
       setRun({ phase: "done", outcome, schema });
     } catch (error) {
       if (controller.signal.aborted) {
         setRun({ phase: "idle" });
         return;
       }
-      setRun({ phase: "error", message: errorMessage(error) });
+      setRun({ phase: "error", message: extractErrorMessage(error) ?? errorMessage(error) });
     } finally {
       abort.current = null;
     }
