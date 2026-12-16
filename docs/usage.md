@@ -30,11 +30,13 @@ On top of the source of file (see below), both endpoints support the same parame
 | `do_table_structure` | bool | If enabled, the table structure will be extracted. Boolean. Optional, defaults to true. |
 | `do_pdf_heading_hierarchy` | bool | If enabled, section-header levels are inferred for PDF and image inputs processed by the standard pipeline, from the PDF bookmarks / table of contents, from outline numbering and from font style. When disabled, every detected heading stays at level 1 and the document hierarchy is flat. Boolean. Optional, defaults to false. |
 | `pdf_heading_hierarchy_options` | HeadingHierarchyOptions | Fine-tuning of the section-header level inference, applied when do_pdf_heading_hierarchy is enabled. The nested enabled flag is set automatically from do_pdf_heading_hierarchy and does not need to be provided. |
+| `do_pdf_script_position` | bool | If enabled, superscript and subscript text (footnote markers, ordinals, units such as m², chemical formulas) is recovered from the glyph size and baseline for PDF inputs processed by the standard pipeline and marked with formatting.script. When disabled, raised and lowered text stays plain. Boolean. Optional, defaults to false. |
 | `include_images` | bool | If enabled, picture element images are generated and included in the output. Boolean. Optional, defaults to true. |
 | `include_page_images` | bool | If enabled, full-page images are generated and included in the output. Boolean. Optional, defaults to false. |
 | `images_scale` | float | Scale factor for images. Float. Optional, defaults to 2.0. |
 | `md_page_break_placeholder` | str | Add this placeholder between pages in the markdown output. |
 | `md_compact_tables` | bool | Whether to use compact table format without column padding in the markdown output. When False (default), tables use padded columns for better visual formatting. When True, tables use minimal whitespace, which is better for large tables and downstream processing. |
+| `md_formatting_fallback_mode` | FormattingFallbackMode | How to render formatting that has no Markdown syntax (underline, subscript, superscript) in the markdown output: drop it (`none`, default) or write HTML tags such as `<sup>` and `<sub>` (`html`). |
 | `chunking_options` | HybridChunkerOptions or HierarchicalChunkerOptions or NoneType | Chunker configuration. |
 | `chunking_preset` | str or NoneType | Preset ID for chunking (e.g. "granite_embedding_278m"). Mutually exclusive with chunking_options. |
 | `do_code_enrichment` | bool | If enabled, perform OCR code enrichment. Boolean. Optional, defaults to false. |
