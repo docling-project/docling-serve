@@ -11,6 +11,11 @@ function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+// curl -F cuts a file name at "," or ";" unless the name is in double quotes.
+function curlFileName(name: string): string {
+  return /[,;"\\]/.test(name) ? `"${name.replace(/["\\]/g, "\\$&")}"` : name;
+}
+
 function formFields(options: Record<string, unknown>): [string, string][] {
   const fields: [string, string][] = [];
   for (const [key, value] of Object.entries(options)) {
@@ -32,7 +37,7 @@ export function curlSnippet(request: RequestDescription): string {
     const lines = [
       `curl -X POST ${shellQuote(`${base}/v1/convert/file`)}`,
       ...auth,
-      `  -F ${shellQuote(`files=@${request.source.filename}`)}`,
+      `  -F ${shellQuote(`files=@${curlFileName(request.source.filename)}`)}`,
       ...formFields(request.options).map(([k, v]) => `  -F ${shellQuote(`${k}=${v}`)}`),
       `  -F ${shellQuote(`target_type=${request.target}`)}`,
     ];
