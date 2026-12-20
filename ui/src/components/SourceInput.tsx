@@ -69,6 +69,8 @@ export function SourceInput({ source, onChange, maxFileSize }: Props) {
           tabIndex={0}
           onClick={() => inputRef.current?.click()}
           onKeyDown={(event) => {
+            // Keys pressed on the Remove file button bubble up to here; only handle the drop zone's own.
+            if (event.target !== event.currentTarget) return;
             if (event.key === "Enter" || event.key === " ") inputRef.current?.click();
           }}
           className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-input p-4 text-center transition-colors hover:border-brand/60 hover:bg-muted"
