@@ -33,7 +33,8 @@ export function curlSnippet(request: RequestDescription): string {
       `curl -X POST ${shellQuote(`${base}/v1/convert/file`)}`,
       ...auth,
       `  -F ${shellQuote(`files=@${request.source.filename}`)}`,
-      ...formFields(request.options).map(([k, v]) => `  -F ${shellQuote(`${k}=${v}`)}`),
+      // --form-string: -F would read a value that starts with "<" or "@" from a file.
+      ...formFields(request.options).map(([k, v]) => `  --form-string ${shellQuote(`${k}=${v}`)}`),
       `  -F ${shellQuote(`target_type=${request.target}`)}`,
     ];
     if (request.target === "zip") lines.push("  -o result.zip");
