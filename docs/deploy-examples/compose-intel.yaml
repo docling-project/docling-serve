@@ -1,0 +1,19 @@
+# Intel GPU (XPU) deployment
+
+services:
+  docling-serve:
+    # Locally built image: make docling-serve-xpu-image
+    image: ghcr.io/docling-project/docling-serve-xpu:main
+    container_name: docling-serve
+    ports:
+      - "5001:5001"
+    environment:
+      DOCLING_SERVE_ENABLE_UI: "true"
+      ## The default `auto` uses the Intel GPU when there is no CUDA or MPS device.
+      ## With `xpu`, a model that can't run on it (such as the ONNX Runtime engines) fails instead of using the CPU.
+      # DOCLING_DEVICE: "xpu"
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - 992   # render group GID from host
+    restart: always

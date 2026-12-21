@@ -6,6 +6,7 @@ Choose the deployment option that best fits your setup.
 
 - **[Local GPU NVIDIA](#local-gpu-nvidia)**: For deploying the application locally on a machine with a supported NVIDIA GPU (using Docker Compose).
 - **[Local GPU AMD](#local-gpu-amd)**: For deploying the application locally on a machine with a supported AMD GPU (using Docker Compose).
+- **[Local GPU Intel](#local-gpu-intel)**: For deploying the application locally on a machine with a supported Intel GPU (using Docker Compose).
 - **[OpenShift](#openshift)**: For deploying the application on an OpenShift cluster, designed for cloud-native environments.
 
 ---
@@ -214,6 +215,68 @@ Docs:
     > - **Do NOT override GFX version:** Do not set `HSA_OVERRIDE_GFX_VERSION` on ROCm 10.1.0 since `gfx1151` is natively targeted by the AMD modular runtime.
     > - **Do NOT enable AOTriton experimental:** Comment out or set `TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=0` on client APUs.
     > - **SDMA:** `HSA_ENABLE_SDMA=0` is recommended for unified APU memory architectures to prevent SDMA queue stalls.
+
+</details>
+
+## Local GPU Intel
+
+### Docker compose
+
+Manifest example: [compose-intel.yaml](./deploy-examples/compose-intel.yaml)
+
+This deployment has the following features:
+
+- Intel GPU acceleration through PyTorch's XPU backend
+
+Install the app with:
+
+```sh
+docker compose -f docs/deploy-examples/compose-intel.yaml up -d
+```
+
+For using the API:
+
+```sh
+# Make a test query
+curl -X 'POST' \
+  "localhost:5001/v1/convert/source/async" \
+  -H "accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "sources": [{"kind": "http", "url": "https://arxiv.org/pdf/2501.17887"}]
+  }'
+```
+
+<details>
+<summary><b>Requirements</b></summary>
+
+- Linux distribution
+- Container engine (Docker or Podman)
+- An Intel GPU that PyTorch supports (Intel Arc A-Series and B-Series, Intel Core Ultra processors with Intel Arc Graphics, Intel Data Center GPU Max Series) and its driver
+
+Docs:
+
+- [Getting Started on Intel GPU (PyTorch)](https://docs.pytorch.org/docs/stable/notes/get_start_xpu.html)
+- [Intel client GPU driver installation](https://dgpu-docs.intel.com/driver/client/overview.html)
+
+</details>
+
+<details>
+<summary><b>Steps</b></summary>
+
+1. Find the render group GID from host (and update [compose-intel.yaml](./deploy-examples/compose-intel.yaml) file)
+
+    ```sh
+    getent group render
+    ```
+
+2. Build the container image locally:
+
+    ```sh
+    make docling-serve-xpu-image
+    ```
+
+3. Start the app. The default `DOCLING_DEVICE=auto` uses the Intel GPU when there is no CUDA or MPS device. Setting `DOCLING_DEVICE=xpu` makes a model that can't run on it fail instead of using the CPU.
 
 </details>
 
