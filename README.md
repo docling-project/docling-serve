@@ -51,6 +51,32 @@ curl -X 'POST' \
   }'
 ```
 
+### Structured extraction
+
+The server can extract selected fields from documents as JSON. Send a JSON
+Schema and the sources to `POST /v1/extract/source/async`:
+
+```sh
+curl -X POST "http://localhost:5001/v1/extract/source/async" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "extraction_spec": {
+      "json_schema": {
+        "type": "object",
+        "properties": {"total": {"type": "number"}},
+        "required": ["total"]
+      }
+    },
+    "sources": [{"kind": "http", "url": "https://example.com/invoice.pdf"}]
+  }'
+```
+
+Then poll `/v1/status/poll/{task_id}` and fetch `/v1/result/{task_id}`, as for a
+conversion task. Extraction needs the Ray compute engine.
+
+The server's OpenAPI page (`/docs`) describes the request and the result. See
+[configuration](./docs/configuration.md#extraction-control) for the operator settings.
+
 ### Container Images
 
 The following container images are available for running **Docling Serve** with different hardware and PyTorch configurations:

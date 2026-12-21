@@ -406,6 +406,7 @@ def rq_worker() -> Any:
     import tempfile
     from pathlib import Path
 
+    from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import ProcessingPipeline
     from docling_jobkit.convert.manager import (
         DoclingConverterManagerConfig,
@@ -440,6 +441,7 @@ def rq_worker() -> Any:
         options_cache_size=docling_serve_settings.options_cache_size,
         enable_remote_services=docling_serve_settings.enable_remote_services,
         allow_external_plugins=docling_serve_settings.allow_external_plugins,
+        allow_server_identity_for_tasks=docling_serve_settings.allow_server_identity_for_tasks,
         max_num_pages=docling_serve_settings.max_num_pages,
         max_file_size=docling_serve_settings.max_file_size,
         queue_max_size=docling_serve_settings.queue_max_size,
@@ -460,6 +462,18 @@ def rq_worker() -> Any:
         custom_vlm_presets=docling_serve_settings.custom_vlm_presets,
         allowed_vlm_engines=docling_serve_settings.allowed_vlm_engines,
         allow_custom_vlm_config=docling_serve_settings.allow_custom_vlm_config,
+        # Extraction Control
+        default_extraction_preset=docling_serve_settings.default_extraction_preset,
+        allowed_extraction_presets=docling_serve_settings.allowed_extraction_presets,
+        custom_extraction_presets=docling_serve_settings.custom_extraction_presets,
+        allowed_extraction_engines=docling_serve_settings.allowed_extraction_engines,
+        allowed_extraction_formats=(
+            [InputFormat(f) for f in docling_serve_settings.allowed_extraction_formats]
+            if docling_serve_settings.allowed_extraction_formats is not None
+            else None
+        ),
+        allow_custom_extraction_config=docling_serve_settings.allow_custom_extraction_config,
+        strip_extraction_schema_annotations=docling_serve_settings.strip_extraction_schema_annotations,
         # Picture Description Control
         default_picture_description_preset=docling_serve_settings.default_picture_description_preset,
         allowed_picture_description_presets=docling_serve_settings.allowed_picture_description_presets,
@@ -508,6 +522,9 @@ def rq_worker() -> Any:
         default_chunking_preset=docling_serve_settings.default_chunking_preset,
         allowed_chunking_presets=docling_serve_settings.allowed_chunking_presets,
         custom_chunking_presets=docling_serve_settings.custom_chunking_presets,
+        # ASR Control
+        default_asr_preset=docling_serve_settings.default_asr_preset,
+        allowed_asr_presets=docling_serve_settings.allowed_asr_presets,
     )
 
     # Create worker with instrumentation

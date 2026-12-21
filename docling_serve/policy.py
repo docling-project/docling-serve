@@ -1,19 +1,31 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Annotated, Any, Literal, NoReturn, TypeVar, Union, get_args
+from urllib.parse import urlparse
 
 from fastapi import HTTPException, status
-from pydantic import BaseModel, Field, create_model
+from pydantic import BaseModel, Field, JsonValue, create_model
 
-from docling.datamodel.service.options import ConvertDocumentsOptions
+from docling.datamodel.base_models import FormatToExtensions, InputFormat
+from docling.datamodel.extraction import ExtractionSpec
+from docling.datamodel.extraction_options import ChannelSelection
+from docling.datamodel.pipeline_options import VlmExtractionPipelineOptions
+from docling.datamodel.service.options import (
+    ConvertDocumentsOptions,
+)
 from docling.datamodel.service.requests import (
+    AnyHttpSourceRequest,
     BaseChunkDocumentsRequest,
     BatchConvertSourcesRequest,
     BatchSourceRequestItem,
     ConvertSourcesRequest,
+    ExtractSourcesRequest,
+    ExtractTargetRequest,
+    FileSourceRequest,
     KnownBatchSourceRequestItem,
     KnownBatchTargetRequest,
     SourceRequestItem,
@@ -23,12 +35,26 @@ from docling.datamodel.service.targets import (
     InBodyTarget,
     PresignedUrlTarget,
 )
+from docling.datamodel.vlm_engine_options import ApiVlmEngineOptions
+from docling.models.extraction.prompt_utils import (
+    prepare_api_request_options,
+    prepare_output_target,
+    prepare_target,
+)
 from docling_core.types.doc import ImageRefMode
 from docling_jobkit.connectors.connector_factory import (
     SourceConnectorFactory,
     TargetConnectorFactory,
     get_source_connector_factory,
     get_target_connector_factory,
+)
+from docling_jobkit.connectors.errors import (
+    SourceConnectorConfigError,
+    TargetConnectorConfigError,
+)
+from docling_jobkit.convert.extraction_manager import (
+    DocumentExtractionManager,
+    DocumentExtractionManagerConfig,
 )
 
 from docling_serve.settings import DoclingServeSettings
@@ -95,6 +121,8 @@ class Stage:
     label: str
     key: str | None = None
     custom_config: bool = True
+    # Whether admins can add custom presets (``custom_<key>_presets``).
+    custom_presets: bool = True
     # Deprecated request fields that also carry a client-chosen model. They are
     # gated by the same allow_custom_* setting as the custom config.
     legacy_custom_options: tuple[str, ...] = ()
@@ -157,6 +185,13 @@ STAGES: tuple[Stage, ...] = (
         presets_class="ChartExtractionVlmEngineOptions",
     ),
     Stage("chunking", "chunking", custom_config=False),
+    Stage(
+        "asr",
+        "ASR",
+        custom_config=False,
+        custom_presets=False,
+        presets_class="InlineAsrOptions",
+    ),
 )
 
 
@@ -178,7 +213,9 @@ class StagePolicy:
 
 
 def validate_source_target_pairing(
-    sources: list[Any], target: Any, policy: ServicePolicy
+    sources: list[Any],
+    target: Any,
+    policy: ServicePolicy,
 ) -> None:
     """Reject expandable sources paired with a non-storage target.
 
@@ -212,6 +249,19 @@ def validate_source_target_pairing(
 
 
 @dataclass(frozen=True, slots=True)
+class ExtractionInputPolicy:
+    """Operator limits for the caller text that reaches the extraction model."""
+
+    allow_native_template: bool = False
+    allow_instructions: bool = True
+    max_instructions_length: int = 2000
+    max_schema_size: int = 65536
+    max_schema_keys: int = 500
+    max_schema_depth: int = 32
+    strip_schema_annotations: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class ServicePolicy:
     max_document_timeout: float
     max_images_scale: float
@@ -221,12 +271,16 @@ class ServicePolicy:
     allowed_pipelines: frozenset[str]
     default_pipeline: str
     callbacks_enabled: bool
+    custom_extraction_enabled: bool
     artifact_storage_enabled: bool
+    allow_server_identity_for_tasks: bool
     max_sources_per_request: int
     max_callbacks_per_request: int
     allowed_image_export_modes: frozenset[str]
     source_factory: SourceConnectorFactory
     target_factory: TargetConnectorFactory
+    extraction_manager: DocumentExtractionManager
+    extraction_input: ExtractionInputPolicy = ExtractionInputPolicy()
 
 
 def _configured_types(
@@ -322,6 +376,51 @@ def build_batch_request_model(
     return model
 
 
+def build_extract_request_model(
+    policy: ServicePolicy, default_target: Any
+) -> type[ExtractSourcesRequest]:
+    """Build the closed extraction request model advertised by this deployment."""
+    known_sources = _models_by_kind(KnownBatchSourceRequestItem)
+    source_models = {
+        kind: model
+        for kind, model in known_sources.items()
+        if kind in policy.allowed_source_types
+    }
+    source_models.update(
+        {
+            kind: model
+            for kind, model in policy.source_factory.registered_config_types_by_kind.items()
+            if kind in policy.allowed_source_types and kind not in source_models
+        }
+    )
+
+    target_models = {
+        kind: model
+        for kind, model in _models_by_kind(ExtractTargetRequest).items()
+        if kind in policy.allowed_target_types
+    }
+    target_models.update(
+        {
+            kind: model
+            for kind, model in _storage_target_models(policy.target_factory).items()
+            # Extraction writes result files only; database targets do not apply.
+            if policy.target_factory.result_mode_for_kind(kind) == "artifacts"
+            and kind in policy.allowed_target_types
+            and kind not in target_models
+        }
+    )
+    source_union = _closed_union(source_models)
+    target_union = _closed_union(target_models)
+    model = create_model(
+        "ExtractSourcesRequest",
+        __base__=ExtractSourcesRequest,
+        sources=(list[source_union], Field(min_length=1)),  # type: ignore[valid-type]
+        target=(target_union, default_target),
+    )
+    model.model_json_schema()
+    return model
+
+
 def _preset_ref(
     preset_id: str, entry: Mapping[str, Any], custom_ids: set[str]
 ) -> PresetRef:
@@ -349,7 +448,11 @@ def _build_stage_policies(
         registry: Mapping[str, Mapping[str, Any]] = getattr(
             manager, stage.setting("{}_preset_registry")
         )
-        custom_ids = set(getattr(settings, stage.setting("custom_{}_presets")))
+        custom_ids = (
+            set(getattr(settings, stage.setting("custom_{}_presets")))
+            if stage.custom_presets
+            else set()
+        )
         stages[stage.name] = StagePolicy(
             stage=stage,
             default_preset=str(getattr(settings, stage.setting("default_{}_preset"))),
@@ -448,6 +551,31 @@ def build_service_policy(
             "DOCLING_SERVE_DEFAULT_OCR_PRESET to one of them."
         )
 
+    extraction_manager = DocumentExtractionManager(
+        DocumentExtractionManagerConfig(
+            artifacts_path=settings.artifacts_path,
+            options_cache_size=settings.options_cache_size,
+            enable_remote_services=settings.enable_remote_services,
+            allow_external_plugins=settings.allow_external_plugins,
+            max_num_pages=settings.max_num_pages,
+            max_file_size=settings.max_file_size,
+            allowed_formats=(
+                [InputFormat(f) for f in settings.allowed_extraction_formats]
+                if settings.allowed_extraction_formats is not None
+                else None
+            ),
+            default_extraction_preset=settings.default_extraction_preset,
+            allowed_extraction_presets=settings.allowed_extraction_presets,
+            custom_extraction_presets=settings.custom_extraction_presets,
+            allow_custom_extraction_config=settings.allow_custom_extraction_config,
+            allowed_extraction_engines=settings.allowed_extraction_engines,
+            strip_extraction_schema_annotations=(
+                settings.strip_extraction_schema_annotations
+            ),
+        )
+    )
+    extraction_manager.resolve_extraction_model()
+
     return ServicePolicy(
         max_document_timeout=settings.max_document_timeout,
         max_images_scale=settings.max_images_scale,
@@ -457,12 +585,24 @@ def build_service_policy(
         allowed_pipelines=allowed_pipelines,
         default_pipeline=settings.default_pipeline,
         callbacks_enabled=settings.enable_callbacks,
+        custom_extraction_enabled=settings.allow_custom_extraction_config,
         artifact_storage_enabled=settings.artifact_storage_enabled,
+        allow_server_identity_for_tasks=settings.allow_server_identity_for_tasks,
         max_sources_per_request=settings.max_sources_per_request,
         max_callbacks_per_request=settings.max_callbacks_per_request,
         allowed_image_export_modes=allowed_image_export_modes,
         source_factory=source_factory,
         target_factory=target_factory,
+        extraction_manager=extraction_manager,
+        extraction_input=ExtractionInputPolicy(
+            allow_native_template=settings.allow_extraction_native_template,
+            allow_instructions=settings.allow_extraction_instructions,
+            max_instructions_length=settings.max_extraction_instructions_length,
+            max_schema_size=settings.max_extraction_schema_size,
+            max_schema_keys=settings.max_extraction_schema_keys,
+            max_schema_depth=settings.max_extraction_schema_depth,
+            strip_schema_annotations=settings.strip_extraction_schema_annotations,
+        ),
     )
 
 
@@ -614,6 +754,36 @@ def validate_source_kinds(
             )
 
 
+def validate_server_identity(
+    sources: Sequence[Any], targets: Sequence[Any], policy: ServicePolicy
+) -> None:
+    """Reject sources and targets that carry no credentials of their own.
+
+    Such a connector would act with the identity of the server, so a client could
+    use storage that only the server can access. The workers enforce the same rule;
+    this check reports it before the task is queued. Managed presigned storage is
+    operator configuration and is not affected.
+    """
+    if policy.allow_server_identity_for_tasks:
+        return
+    for role, items, factory in (
+        ("source", sources, policy.source_factory),
+        ("target", targets, policy.target_factory),
+    ):
+        for item in items:
+            if item.kind not in factory.registered_kinds:
+                continue
+            try:
+                config = factory.validate_config(item)
+            except (SourceConnectorConfigError, TargetConnectorConfigError):
+                continue  # Reported with its own message when the task is built.
+            if factory.uses_server_identity(config):
+                _reject(
+                    f"{role} kind '{item.kind}' requires explicit credentials in the "
+                    "request; use of the server identity is not enabled."
+                )
+
+
 def validate_callbacks(callbacks: Sequence[Any] | None, policy: ServicePolicy) -> None:
     """Reject callbacks when the server disables them or a request has too many.
 
@@ -673,6 +843,7 @@ def validate_convert_request(
         skip_source_kinds=_INLINE_SOURCE_KINDS,
     )
     validate_target_kind(request.target.kind, policy)
+    validate_server_identity(request.sources, [request.target], policy)
     _validate_presigned_target(request.target, policy)
     validate_source_target_pairing(request.sources, request.target, policy)
 
@@ -689,6 +860,7 @@ def validate_batch_convert_request(
     )
     for t in effective_targets:
         _validate_presigned_target(t, policy)
+    validate_server_identity(request.sources, effective_targets, policy)
 
     # `[None]` when no target was given: both fields are optional here, and an
     # expandable source still needs a storage target it can fan out into.
@@ -696,6 +868,166 @@ def validate_batch_convert_request(
     # request whose sources cannot expand.
     for t in effective_targets or [None]:
         validate_source_target_pairing(request.sources, t, policy)
+
+
+def _reject_extraction_input(detail: str) -> NoReturn:
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail
+    )
+
+
+def _json_shape(value: JsonValue) -> tuple[int, int]:
+    """Return the nesting depth and the number of object keys of a JSON value.
+
+    The walk is iterative, so a deep value cannot exhaust the Python stack.
+    """
+    max_depth = 0
+    keys = 0
+    stack: list[tuple[JsonValue, int]] = [(value, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if isinstance(node, dict):
+            max_depth = max(max_depth, depth)
+            keys += len(node)
+            stack.extend((child, depth + 1) for child in node.values())
+        elif isinstance(node, list):
+            max_depth = max(max_depth, depth)
+            stack.extend((child, depth + 1) for child in node)
+    return max_depth, keys
+
+
+def _check_definition_size(
+    name: str, value: dict[str, JsonValue], limits: ExtractionInputPolicy
+) -> None:
+    size = len(json.dumps(value, separators=(",", ":")).encode("utf-8"))
+    if size > limits.max_schema_size:
+        _reject_extraction_input(
+            f"extraction_spec.{name} is {size} bytes; the server maximum is "
+            f"{limits.max_schema_size} bytes."
+        )
+    depth, keys = _json_shape(value)
+    if depth > limits.max_schema_depth:
+        _reject_extraction_input(
+            f"extraction_spec.{name} is nested {depth} levels deep; the server "
+            f"maximum is {limits.max_schema_depth}."
+        )
+    if keys > limits.max_schema_keys:
+        _reject_extraction_input(
+            f"extraction_spec.{name} has {keys} object keys; the server maximum "
+            f"is {limits.max_schema_keys}."
+        )
+
+
+def validate_extraction_spec(
+    spec: ExtractionSpec, limits: ExtractionInputPolicy
+) -> None:
+    """Apply the operator limits for caller text that reaches the model."""
+    if spec.native_template is not None:
+        if not limits.allow_native_template:
+            _reject_extraction_input(
+                "extraction_spec.native_template is disabled by server policy. "
+                "Use extraction_spec.json_schema."
+            )
+        _check_definition_size("native_template", spec.native_template, limits)
+    if spec.json_schema is not None:
+        _check_definition_size("json_schema", spec.json_schema, limits)
+    if spec.instructions is not None:
+        if not limits.allow_instructions:
+            _reject_extraction_input(
+                "extraction_spec.instructions is disabled by server policy."
+            )
+        if len(spec.instructions) > limits.max_instructions_length:
+            _reject_extraction_input(
+                f"extraction_spec.instructions has {len(spec.instructions)} "
+                "characters; the server maximum is "
+                f"{limits.max_instructions_length}."
+            )
+
+
+def validate_extract_request(
+    request: ExtractSourcesRequest, policy: ServicePolicy
+) -> None:
+    # Size limits run first, before any schema walk in the preflight below.
+    validate_extraction_spec(request.extraction_spec, policy.extraction_input)
+    validate_source_kinds(request.sources, policy)
+    validate_target_kind(request.target.kind, policy)
+    if request.options.extraction_custom_config is not None and (
+        not policy.custom_extraction_enabled
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Custom extraction configuration is disabled by server policy.",
+        )
+    allowed_formats = policy.extraction_manager.config.allowed_formats
+    if allowed_formats is not None:
+        for source in request.sources:
+            if policy.source_factory.is_expandable(source):
+                continue
+            if isinstance(source, FileSourceRequest):
+                name = source.filename
+            elif isinstance(source, AnyHttpSourceRequest):
+                name = urlparse(str(source.url)).path
+            else:
+                continue
+            if not name:
+                continue
+            lower_name = name.lower()
+            detected = next(
+                (
+                    fmt
+                    for fmt, extensions in FormatToExtensions.items()
+                    if any(lower_name.endswith(f".{ext.lower()}") for ext in extensions)
+                ),
+                None,
+            )
+            if detected is not None and detected not in allowed_formats:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=(
+                        f"Input format '{detected.value}' is not allowed for extraction. "
+                        f"Allowed values: {sorted(fmt.value for fmt in allowed_formats)}."
+                    ),
+                )
+    validate_callbacks(request.callbacks, policy)
+    if len(request.sources) > policy.max_sources_per_request:
+        _reject(
+            f"Too many sources: {len(request.sources)} exceeds the "
+            f"maximum of {policy.max_sources_per_request}."
+        )
+    _validate_presigned_target(request.target, policy)
+    if (
+        policy.target_factory.supports(request.target)
+        and policy.target_factory.result_mode(request.target) == "database"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Database/vector targets are not supported for extraction.",
+        )
+    try:
+        resolved = policy.extraction_manager.resolve_extraction_model(request.options)
+        VlmExtractionPipelineOptions(
+            vlm_options=resolved,
+            input_channels=request.options.extraction_input_channels
+            or ChannelSelection.AUTO,
+        )
+        prepared = prepare_output_target(
+            prepare_target(
+                request.extraction_spec,
+                resolved.model_spec,
+                strip_annotations=policy.extraction_input.strip_schema_annotations,
+            ),
+            resolved.output_mode,
+            resolved.engine_options.engine_type,
+        )
+        if isinstance(resolved.engine_options, ApiVlmEngineOptions):
+            prepare_api_request_options(
+                prepared, resolved.model_spec, resolved.engine_options
+            )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+    validate_source_target_pairing(request.sources, request.target, policy)
 
 
 def validate_chunk_request(
@@ -709,6 +1041,7 @@ def validate_chunk_request(
         skip_source_kinds=_INLINE_SOURCE_KINDS,
     )
     validate_target_kind(request.target.kind, policy)
+    validate_server_identity(request.sources, [request.target], policy)
     if isinstance(request.target, PresignedUrlTarget):
         _reject("presigned_url target is not supported for chunk endpoints.")
     validate_source_target_pairing(request.sources, request.target, policy)

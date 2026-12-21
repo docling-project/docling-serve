@@ -14,6 +14,7 @@ _log = logging.getLogger(__name__)
 
 
 def _build_cm_config(settings: DoclingServeSettings | None = None):
+    from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import ProcessingPipeline
     from docling_jobkit.convert.manager import DoclingConverterManagerConfig
 
@@ -24,6 +25,7 @@ def _build_cm_config(settings: DoclingServeSettings | None = None):
         options_cache_size=settings.options_cache_size,
         enable_remote_services=settings.enable_remote_services,
         allow_external_plugins=settings.allow_external_plugins,
+        allow_server_identity_for_tasks=settings.allow_server_identity_for_tasks,
         max_num_pages=settings.max_num_pages,
         max_file_size=settings.max_file_size,
         queue_max_size=settings.queue_max_size,
@@ -44,6 +46,18 @@ def _build_cm_config(settings: DoclingServeSettings | None = None):
         custom_vlm_presets=settings.custom_vlm_presets,
         allowed_vlm_engines=settings.allowed_vlm_engines,
         allow_custom_vlm_config=settings.allow_custom_vlm_config,
+        # Extraction Control
+        default_extraction_preset=settings.default_extraction_preset,
+        allowed_extraction_presets=settings.allowed_extraction_presets,
+        custom_extraction_presets=settings.custom_extraction_presets,
+        allowed_extraction_engines=settings.allowed_extraction_engines,
+        allowed_extraction_formats=(
+            [InputFormat(f) for f in settings.allowed_extraction_formats]
+            if settings.allowed_extraction_formats is not None
+            else None
+        ),
+        allow_custom_extraction_config=settings.allow_custom_extraction_config,
+        strip_extraction_schema_annotations=settings.strip_extraction_schema_annotations,
         # Picture Description Control
         default_picture_description_preset=settings.default_picture_description_preset,
         allowed_picture_description_presets=settings.allowed_picture_description_presets,
@@ -92,6 +106,9 @@ def _build_cm_config(settings: DoclingServeSettings | None = None):
         default_chunking_preset=settings.default_chunking_preset,
         allowed_chunking_presets=settings.allowed_chunking_presets,
         custom_chunking_presets=settings.custom_chunking_presets,
+        # ASR Control
+        default_asr_preset=settings.default_asr_preset,
+        allowed_asr_presets=settings.allowed_asr_presets,
     )
 
 
@@ -142,12 +159,24 @@ def _build_presigned_config():
     from docling.datamodel.service.sources import S3Coordinates
     from docling_jobkit.config.target_config import S3PresignedConfig
 
+    # Empty means "not set". With no static keys, boto3 uses its default
+    # credential chain (for example web identity or an instance role).
+    access_key = docling_serve_settings.artifact_storage_access_key or None
+    secret_key = docling_serve_settings.artifact_storage_secret_key or None
+    if (access_key is None) != (secret_key is None):
+        raise ValueError(
+            "S3 managed artifact storage requires "
+            "DOCLING_SERVE_ARTIFACT_STORAGE_ACCESS_KEY and "
+            "DOCLING_SERVE_ARTIFACT_STORAGE_SECRET_KEY to be set together, "
+            "or both left unset to use the default AWS credential chain."
+        )
+
     coords = S3Coordinates(
         endpoint=docling_serve_settings.artifact_storage_endpoint,
         region=docling_serve_settings.artifact_storage_region or None,
         verify_ssl=docling_serve_settings.artifact_storage_verify_ssl,
-        access_key=docling_serve_settings.artifact_storage_access_key,
-        secret_key=docling_serve_settings.artifact_storage_secret_key,
+        access_key=access_key,
+        secret_key=secret_key,
         bucket=docling_serve_settings.artifact_storage_bucket,
         key_prefix=docling_serve_settings.artifact_storage_key_prefix,
     )
@@ -191,12 +220,14 @@ def _build_rq_config():
         result_removal_delay=docling_serve_settings.result_removal_delay,
         presigned_config=_build_presigned_config(),
         allow_external_plugins=docling_serve_settings.allow_external_plugins,
+        allow_server_identity_for_tasks=docling_serve_settings.allow_server_identity_for_tasks,
     )
 
 
 @lru_cache
 def get_async_orchestrator() -> BaseOrchestrator:
     if docling_serve_settings.eng_kind == AsyncEngine.LOCAL:
+        from docling.datamodel.settings import settings as docling_settings
         from docling_jobkit.convert.manager import DoclingConverterManager
         from docling_jobkit.orchestrators.local.orchestrator import (
             LocalOrchestrator,
@@ -211,6 +242,10 @@ def get_async_orchestrator() -> BaseOrchestrator:
             presigned_config=_build_presigned_config(),
         )
 
+        # Let docling's model-backend clients include raw transport errors.
+        docling_settings.debug.error_details = (
+            docling_serve_settings.debug_error_details
+        )
         cm = DoclingConverterManager(config=_build_cm_config())
 
         return LocalOrchestrator(config=local_config, converter_manager=cm)
