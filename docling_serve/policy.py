@@ -494,10 +494,10 @@ def normalize_convert_options(
     if options.document_timeout is None:
         updates["document_timeout"] = policy.max_document_timeout
 
-    # Placeholder export mode discards all image data, so generating images would
-    # be wasted work. Coerce the include_* flags off rather than rejecting the
-    # request: include_images defaults to True, so a 422 here would fail requests
-    # purely on a default the caller never set.
+    # Placeholder export omits images, but picture description still needs them
+    # during conversion. Preserve the caller's include_images choice in that case.
+    # Otherwise, disable image generation rather than reject the request because
+    # include_images defaults to True.
     if options.image_export_mode == ImageRefMode.PLACEHOLDER:
         if options.include_images and not options.do_picture_description:
             updates["include_images"] = False
