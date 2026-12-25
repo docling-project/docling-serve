@@ -137,6 +137,7 @@ from docling_serve.policy import (
     validate_extract_request,
     validate_target_kind,
 )
+from docling_serve.private_ips import apply_allowed_private_ips
 from docling_serve.public_errors import build_public_http_detail
 from docling_serve.response_preparation import prepare_response
 from docling_serve.settings import AsyncEngine, docling_serve_settings
@@ -319,6 +320,8 @@ def create_app():  # noqa: C901
     ):
         offline_docs_assets = True
         _log.info("Found static assets.")
+
+    apply_allowed_private_ips(docling_serve_settings.allowed_private_ips)
 
     require_auth = APIKeyAuth(docling_serve_settings.api_key)
     service_policy = build_service_policy(docling_serve_settings)
