@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from fastapi import HTTPException, status
 from pydantic import BaseModel, Field, JsonValue, create_model
 
-from docling.datamodel.base_models import FormatToExtensions, InputFormat
+from docling.datamodel.base_models import FormatToExtensions, InputFormat, OutputFormat
 from docling.datamodel.extraction import ExtractionSpec
 from docling.datamodel.extraction_options import ChannelSelection
 from docling.datamodel.pipeline_options import VlmExtractionPipelineOptions
@@ -56,8 +56,12 @@ from docling_jobkit.convert.extraction_manager import (
     DocumentExtractionManager,
     DocumentExtractionManagerConfig,
 )
+from docling_jobkit.datamodel.target_field_slots import OUTPUT_FORMAT_MIME
 
 from docling_serve.settings import DoclingServeSettings
+
+# The formats jobkit's export code writes (its MIME table lists them), plus chunks.
+EXPORTABLE_OUTPUT_FORMATS = frozenset(OUTPUT_FORMAT_MIME) | {OutputFormat.CHUNKS}
 
 
 def _models_by_kind(annotation: Any) -> dict[str, type[BaseModel]]:
@@ -730,6 +734,17 @@ def validate_convert_options(
     _check_stages(options, policy)
 
 
+def validate_output_formats(options: ConvertDocumentsOptions) -> None:
+    # Chunk requests ignore to_formats, so only convert requests call this.
+    if options.to_formats and not EXPORTABLE_OUTPUT_FORMATS.intersection(
+        options.to_formats
+    ):
+        _reject(
+            "to_formats has no exportable output format. "
+            f"Allowed values: {sorted(f.value for f in EXPORTABLE_OUTPUT_FORMATS)}."
+        )
+
+
 def validate_target_kind(target_kind: str, policy: ServicePolicy) -> None:
     if target_kind not in policy.allowed_target_types:
         _reject(
@@ -835,6 +850,7 @@ def validate_convert_request(
     # Inline kinds (file, http) are intrinsic to the convert/chunk endpoint
     # schemas and must always be accepted there; allowed_source_types governs
     # storage connectors on the batch endpoint.
+    validate_output_formats(request.options)
     _validate_common(
         request.options,
         request.sources,
@@ -851,6 +867,7 @@ def validate_convert_request(
 def validate_batch_convert_request(
     request: BatchConvertSourcesRequest, policy: ServicePolicy
 ) -> None:
+    validate_output_formats(request.options)
     _validate_common(request.options, request.sources, request.callbacks, policy)
 
     # Resolve the effective target list: `targets` takes precedence over the

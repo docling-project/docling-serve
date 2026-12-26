@@ -16,6 +16,7 @@ from docling.datamodel.base_models import OutputFormat
 from docling.datamodel.extraction_options import ExtractionVlmOptions
 
 from docling_serve.policy import (
+    EXPORTABLE_OUTPUT_FORMATS,
     PresetRef,
     ServicePolicy,
     StagePolicy,
@@ -273,7 +274,9 @@ def build_capabilities(
             allowed=sorted(policy.allowed_target_types),
             default=resolve_default_target(policy).kind,
         ),
-        output_formats=[fmt.value for fmt in OutputFormat],
+        output_formats=[
+            fmt.value for fmt in OutputFormat if fmt in EXPORTABLE_OUTPUT_FORMATS
+        ],
         image_export_modes=sorted(policy.allowed_image_export_modes),
         pipelines=PipelineCapabilities(
             allowed=sorted(policy.allowed_pipelines),
