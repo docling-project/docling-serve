@@ -130,14 +130,12 @@ class JSONLogFormatter(logging.Formatter):
 
     def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:
         """Format timestamp in ISO 8601 format."""
-        ct = self.converter(record.created)
         if datefmt:
-            s = time.strftime(datefmt, ct)
-        else:
-            # ISO 8601 format with milliseconds
-            s = time.strftime("%Y-%m-%dT%H:%M:%S", ct)
-            s = f"{s}.{int(record.msecs):03d}Z"
-        return s
+            return time.strftime(datefmt, self.converter(record.created))
+
+        # The Z suffix denotes UTC, even when the server uses a local time zone.
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(record.created))
+        return f"{stamp}.{int(record.msecs):03d}Z"
 
 
 class LogContextMiddleware(BaseHTTPMiddleware):
