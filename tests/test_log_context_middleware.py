@@ -1,8 +1,17 @@
+import json
+import logging
+import sys
+import time
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from docling_serve.logging_config import LogContextMiddleware, get_log_context
+from docling_serve.logging_config import (
+    JSONLogFormatter,
+    LogContextMiddleware,
+    get_log_context,
+)
 
 
 def _make_client(header_prefix: str) -> TestClient:
@@ -41,3 +50,24 @@ def test_credential_headers_never_extracted(prefix):
     ctx = _make_client(prefix).get("/ctx", headers=HEADERS).json()
     for value in ("Bearer abc", "Basic xyz", "session=123", "key"):
         assert value not in ctx.values()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="time.tzset requires Unix")
+def test_json_timestamp_is_utc_in_a_non_utc_timezone(monkeypatch):
+    record = logging.LogRecord(
+        "uvicorn.access", logging.INFO, "", 0, "Converted", (), None
+    )
+    record.created = 1735689600.123  # 2025-01-01 00:00:00.123 UTC
+    record.msecs = 123
+
+    try:
+        with monkeypatch.context() as env:
+            env.setenv("TZ", "EST5")
+            time.tzset()
+            entry = json.loads(JSONLogFormatter().format(record))
+            local = json.loads(JSONLogFormatter(datefmt="%H:%M").format(record))
+    finally:
+        time.tzset()
+
+    assert entry["timestamp"] == "2025-01-01T00:00:00.123Z"
+    assert local["timestamp"] == "19:00"
