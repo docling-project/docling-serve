@@ -293,15 +293,15 @@ The endpoint needs no API key. Custom presets are listed by id only, never with 
 
 The endpoint is `/v1/convert/source`, listening for POST requests of JSON payloads.
 
-On top of the above parameters, you must send the URL(s) of the document you want process with either the `http_sources` or `file_sources` fields.
-The first is fetching URL(s) (optionally using with extra headers), the second allows to provide documents as base64-encoded strings.
+On top of the above parameters, you must send the documents you want to process in the `sources` field, a list where the `kind` of each entry sets its type.
+Use `"kind": "http"` to fetch a URL (optionally with extra `headers`), and `"kind": "file"` to provide a document as a base64-encoded string.
 No `options` is required, they can be partially or completely omitted.
 
 Simple payload example:
 
 ```json
 {
-  "http_sources": [{"url": "https://arxiv.org/pdf/2206.01062"}]
+  "sources": [{"kind": "http", "url": "https://arxiv.org/pdf/2206.01062"}]
 }
 ```
 
@@ -321,9 +321,9 @@ Simple payload example:
     "ocr_lang": ["en"],
     "pdf_backend": "dlparse_v2",
     "table_mode": "fast",
-    "abort_on_error": false,
+    "abort_on_error": false
   },
-  "http_sources": [{"url": "https://arxiv.org/pdf/2206.01062"}]
+  "sources": [{"kind": "http", "url": "https://arxiv.org/pdf/2206.01062"}]
 }
 ```
 
@@ -368,7 +368,7 @@ curl -X 'POST' \
     "include_images": true,
     "images_scale": 2
   },
-  "http_sources": [{"url": "https://arxiv.org/pdf/2206.01062"}]
+  "sources": [{"kind": "http", "url": "https://arxiv.org/pdf/2206.01062"}]
 }'
 ```
 
@@ -395,10 +395,10 @@ payload = {
     "table_mode": "fast",
     "abort_on_error": False,
   },
-  "http_sources": [{"url": "https://arxiv.org/pdf/2206.01062"}]
+  "sources": [{"kind": "http", "url": "https://arxiv.org/pdf/2206.01062"}]
 }
 
-response = await async_client_client.post(url, json=payload)
+response = await async_client.post(url, json=payload)
 
 data = response.json()
 ```
@@ -407,7 +407,7 @@ data = response.json()
 
 #### File as base64
 
-The `file_sources` argument in the endpoint allows to send files as base64-encoded strings.
+Entries of `sources` with `"kind": "file"` allow to send files as base64-encoded strings.
 When your PDF or other file type is too large, encoding it and passing it inline to curl
 can lead to an “Argument list too long” error on some systems. To avoid this, we write
 the JSON request body to a file and have curl read from that file.
@@ -424,7 +424,8 @@ cat <<EOF > /tmp/request_body.json
 {
   "options": {
   },
-  "file_sources": [{
+  "sources": [{
+    "kind": "file",
     "base64_string": "${B64_DATA}",
     "filename": "pdf-to-convert.pdf"
   }]
