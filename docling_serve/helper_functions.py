@@ -6,11 +6,12 @@ import re
 import sys
 import types
 from collections.abc import Callable
-from typing import Any, Union, get_args, get_origin
+from typing import Annotated, Any, Union, get_args, get_origin
 
-from fastapi import Depends, Form
+from fastapi import Depends, Form, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import AnyUrl, BaseModel, TypeAdapter, ValidationError
+from starlette.datastructures import FormData
 
 
 def _optional_version(name: str) -> str:
@@ -122,14 +123,47 @@ def _as_validation_errors(
     return errors
 
 
+def _is_sequence_annotation(annotation: Any) -> bool:
+    """Return True for sequence annotations extracted via ``FormData.getlist``."""
+    origin = get_origin(annotation)
+    if origin is Annotated:
+        args = get_args(annotation)
+        return bool(args) and _is_sequence_annotation(args[0])
+    if origin in (list, tuple, set, frozenset):
+        return True
+    if is_union(annotation):
+        return any(
+            _is_sequence_annotation(arg)
+            for arg in get_args(annotation)
+            if arg is not type(None)
+        )
+    return False
+
+
+def _was_submitted(
+    submitted_form: FormData, form_field: str, *, is_sequence: bool
+) -> bool:
+    """Return True when the client actually sent *form_field* with a value.
+
+    FastAPI treats a missing form field — and, for scalar fields, an empty
+    string — as omitted and fills in the parameter default. Mirror that check
+    against the submitted form so explicitly sent default values stay in
+    ``model_fields_set`` while omitted or empty optional fields do not.
+    """
+    if form_field not in submitted_form:
+        return False
+    if is_sequence:
+        return any(isinstance(item, str) for item in submitted_form.getlist(form_field))
+    raw = submitted_form.get(form_field)
+    return isinstance(raw, str) and raw != ""
+
+
 def _build_form_parameter(
     field_name: str,
     model_field: Any,
     prefix: str,
-    form_defaults: dict[str, Any],
 ) -> inspect.Parameter:
-    """Build a single :class:`inspect.Parameter` for *field_name* and record its
-    default in *form_defaults* (mutated in place)."""
+    """Build a single :class:`inspect.Parameter` for *field_name*."""
     annotation = model_field.annotation
     required = model_field.is_required()
     default = model_field.default
@@ -147,9 +181,6 @@ def _build_form_parameter(
         if not required:
             default = to_json(default)
         examples = examples and [to_json(ex) for ex in examples]
-
-    if not required:
-        form_defaults[field_name] = default
 
     form = Form(
         ... if required else default,
@@ -171,31 +202,50 @@ def FormDepends(
     cls: type[BaseModel], prefix: str = "", excluded_fields: list[str] = []
 ):
     new_parameters = []
-    # Value FastAPI substitutes for each field when the client omits it. Used
-    # below to tell an omitted field from one the client actually sent.
-    form_defaults: dict[str, Any] = {}
+    sequence_fields: set[str] = set()
 
     for field_name, model_field in cls.model_fields.items():
         if field_name in excluded_fields:
             continue
-        new_parameters.append(
-            _build_form_parameter(field_name, model_field, prefix, form_defaults)
+        param = _build_form_parameter(field_name, model_field, prefix)
+        new_parameters.append(param)
+        if _is_sequence_annotation(param.annotation):
+            sequence_fields.add(field_name)
+
+    request_param = "_request"
+    used_names = {param.name for param in new_parameters}
+    while request_param in used_names:
+        request_param = f"_{request_param}"
+    new_parameters.append(
+        inspect.Parameter(
+            name=request_param,
+            kind=inspect.Parameter.KEYWORD_ONLY,
+            annotation=Request,
         )
+    )
 
     async def as_form_func(**data):
+        request: Request = data.pop(request_param)
+        submitted_form = await request.form()
         newdata = {}
         errors: list[dict[str, Any]] = []
         for field_name, model_field in cls.model_fields.items():
             if field_name in excluded_fields:
                 continue
             form_field = f"{prefix}{field_name}"
-            value = data.get(form_field)
-            if field_name in form_defaults and value == form_defaults[field_name]:
-                # The client did not send this field: leave it out so the model
-                # applies its own default and model_fields_set stays truthful.
-                # Validators that key on which fields were set (e.g. syncing a
-                # deprecated option onto its replacement) depend on this.
+            if not model_field.is_required() and not _was_submitted(
+                submitted_form,
+                form_field,
+                is_sequence=field_name in sequence_fields,
+            ):
+                # The client did not send this field (or sent an empty scalar
+                # field, which FastAPI treats as omitted): leave it out so the
+                # model applies its own default and model_fields_set stays
+                # truthful. Validators and normalizers that key on which fields
+                # were set (e.g. deprecated option forwarding and server-default
+                # presets) depend on this.
                 continue
+            value = data.get(form_field)
             newdata[field_name] = value
             annotation = model_field.annotation
 
